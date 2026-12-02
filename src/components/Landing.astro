@@ -1,10 +1,11 @@
 ---
-// One page, six colorways: sections read CSS vars only.
+// One page, six colorways: sections read CSS vars only. The header is the sticky left column; main and footer run down the
+// right (global.css .page). Scenes follow mecha-xyz.webflow.io: the hero, then four chapters - Work (one scene per
+// project, closing on the team's thesis), Team, Log, Contact.
 import Header from './Header.astro';
 import Hero from './Hero.astro';
-import Team from './Team.astro';
-import Process from './Process.astro';
 import Work from './Work.astro';
+import Team from './Team.astro';
 import Log from './Log.astro';
 import Contact from './Contact.astro';
 import Footer from './Footer.astro';
@@ -13,9 +14,8 @@ import Footer from './Footer.astro';
   <Header />
   <main>
     <Hero />
-    <Team />
-    <Process />
     <Work />
+    <Team />
     <Log />
     <Contact />
   </main>

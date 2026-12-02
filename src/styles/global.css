@@ -2,60 +2,66 @@
 @import './motion.css';
 
 *, *::before, *::after { box-sizing: border-box; }
-/* top blur band edges, registered so they transition (a gradient's stops can't otherwise) */
+/* edge blur band (Work embed), registered so it transitions (a gradient's stops can't otherwise) */
 @property --m0 { syntax: '<length>'; inherits: false; initial-value: 0px; }
 @property --m1 { syntax: '<length>'; inherits: false; initial-value: 0px; }
 
-/* red-black chrome (.thr text, .thr-img shapes via --shape): black on the red, white only over black. A backdrop filter
-   thresholds the luminance behind (grayscale → invert → steep contrast: red ≈ .13 → 0, black or black under the header scrim ≈ .05 → 1), clipped to the
-   glyphs by mask-clip: text / the shape mask, so edges stay anti-aliased. No mask-clip: text → plain black text. */
-:root { --thr: grayscale(1) invert(1) brightness(.55) contrast(30); }
-@supports (-webkit-mask-clip: text) or (mask-clip: text) {
-  [data-colorway=red-black] :is(.thr, .thr-img) { color: transparent !important; --fg: transparent; -webkit-backdrop-filter: var(--thr); backdrop-filter: var(--thr); }
-  [data-colorway=red-black] .thr { display: inline-block; /* a plain inline box gets no backdrop-filter: the text would vanish */ -webkit-mask-image: linear-gradient(#000 0 0); mask-image: linear-gradient(#000 0 0); -webkit-mask-clip: text; mask-clip: text; }
-  [data-colorway=red-black] .thr-img > svg { opacity: 0; } /* the artwork only shapes the mask; its own paint would cover the filter */
-  [data-colorway=red-black] .thr-img { -webkit-mask: var(--shape) center / 100% 100% no-repeat content-box; mask: var(--shape) center / 100% 100% no-repeat content-box; }
-}
-
-html { -webkit-text-size-adjust: 100%; scroll-padding-top: 72px; /* sticky header height */ }
+html { -webkit-text-size-adjust: 100%; }
 html.scroll-locked { overflow: hidden; }
 body { margin: 0; background: var(--bg); color: var(--fg); }
 
+/* ---- mecha-xyz.webflow.io, and nothing else ----
+   Two columns split by a hairline: on the left a sticky index (logo, numbered sections, a line drawing of the mark);
+   on the right the content - each section opens on pill tags joined by a rule and one big statement sentence, then
+   its facts as hairline-ruled rows of small uppercase labels and plain values. Line drawings, not fills. */
 .page {
+  --soft: color-mix(in srgb, var(--fg) 55%, var(--bg));
+  --line: color-mix(in srgb, var(--fg) 18%, var(--bg));
   font-family: var(--font-body);
+  font-weight: var(--weight);
+  font-size: var(--fs);
+  line-height: 1.45;
+  letter-spacing: 0.01em;
   -webkit-font-smoothing: antialiased;
   word-break: keep-all;
   background: var(--bg);
   color: var(--fg);
   overflow-x: clip;
+  min-height: 100svh;
 }
-.page :where(h1, h2, h3, p, ul, ol) { margin: 0; }
+@media (min-width: 901px) {
+  .page { display: grid; grid-template-columns: var(--side) minmax(0, 1fr); }
+  .page > :not(.side) { grid-column: 2; }
+}
+.page :where(h1, h2, h3, p, ul, ol) { margin: 0; font-size: inherit; font-weight: inherit; }
 .page :where(ul, ol) { list-style: none; padding: 0; }
+:where(.page a) { color: inherit; text-decoration: none; }
+main > section { padding: 120px var(--pad-x) 0; }
+@media (max-width: 900px) { main > section { padding-top: 72px; } }
 
-.wrap { max-width: var(--max); margin: 0 auto; padding-inline: var(--gutter); }
+/* type: one big size, the rest small */
+.statement { font-size: var(--fs-statement); line-height: 0.96; letter-spacing: -0.02em; max-width: 14em; }
+.mid { font-size: var(--fs-mid); line-height: 1.45; }
+.label { font-size: var(--fs-label); line-height: 1.5; text-transform: uppercase; letter-spacing: 0.02em; color: var(--soft); }
+.cap::first-letter { text-transform: uppercase; }
+.muted { color: var(--soft); }
 
-.soft { color: var(--soft); }
+/* pill tags joined by a short rule: (01)——(ANATOMY) */
+.chips { display: flex; align-items: center; }
+.chip { display: inline-block; padding: 1px 8px; border: 1px solid currentColor; border-radius: 999px; font-size: var(--fs-label); line-height: 1.5; text-transform: uppercase; letter-spacing: 0.02em; white-space: nowrap; }
+.chips > i { width: 24px; height: 1px; background: currentColor; }
 
-/* section heading: 48-112px display */
-.h2 {
-  font-family: var(--font-display);
-  font-size: var(--fs-display);
-  line-height: 0.98;
-  letter-spacing: -0.045em;
-  font-weight: 500;
-}
-/* team / step name */
-.name {
-  font-family: var(--font-head);
-  font-size: var(--fs-name);
-  line-height: 0.95;
-  letter-spacing: -0.05em;
-  font-weight: 500;
-}
-.lede { font-size: 17px; line-height: 1.75; color: var(--soft); }
-.label { font-family: var(--font-label); font-size: var(--fs-label); color: var(--soft); }
+/* hairline-ruled rows */
+.row { border-top: 1px solid var(--line); }
+.rows > :last-child { border-bottom: 1px solid var(--line); }
+
+@media (hover: hover) and (pointer: fine) { .page a:not(.chip, .tab, .cta):hover { text-decoration: underline; text-underline-offset: .2em; text-decoration-thickness: 1px; } }
 
 /* SVG mark: stroke layers share these attributes (paths are <use>d from #mark-paths) */
 .mk { fill: none; stroke-width: 24; stroke-miterlimit: 10; }
+/* wire: the mark as a line drawing - a wide stroke with a narrower page-coloured one over it leaves only the outline.
+   --wire is the line in mark units (set it so it lands near 1px at the size the mark is drawn) */
+[data-mark-wire] { stroke-width: calc(24px + var(--wire, 4px)); }
+[data-mark-hole] { stroke-width: calc(24px - var(--wire, 4px)); stroke: var(--bg); }
 
-:focus-visible { outline: 2px solid var(--fg); outline-offset: 3px; }
+:focus-visible { outline: 1px solid var(--fg); outline-offset: 2px; }

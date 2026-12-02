@@ -1,37 +1,49 @@
 ---
-import Glyph from './Glyph.astro';
-import Eyebrow from './Eyebrow.astro';
+// Chapter 04, Contact - mecha-xyz.webflow.io's closing: tags and the statement, a form on hairlines whose send button
+// is the accent block, and the plain ways in as small labels at the bottom left. The form writes an email: it opens the
+// visitor's mail app with the message filled in (no server behind it).
+import SectionHead from './SectionHead.astro';
 import { contact } from '../data/content';
+const to = contact.primary.href.replace('mailto:', '');
 ---
-<section id="contact" data-section="contact" class="contact">
-  <div class="wrap in">
-    <div class="ask">
-      <Eyebrow>{contact.eyebrow}</Eyebrow>
-      <h2 class="h2" data-reveal="letters" aria-label={contact.title}>
-        {(() => { let n = 0; return contact.title.split(' ').map((w, k) => (
-          <>{k > 0 && ' '}<span class="word" aria-hidden="true">{[...w].map((c) => <span data-l style={`--l:${n++}`}>{c}</span>)}</span></>
-        )); })()}
-      </h2>
-      <p class="lede" data-reveal>{contact.body}</p>
-      <div class="actions" data-reveal>
-        <a class="btn btn--solid" href={contact.primary.href}><Glyph stroke="var(--on-accent)" />{contact.primary.label}</a>
-        {contact.secondary.map((s) => s.href
-          ? <a class="btn btn--line" href={s.href}>{s.label}</a>
-          : <span class="btn btn--line">{s.label}</span>)}
-      </div>
-    </div>
+<section id="contact" data-section="contact" data-chapter="contact">
+  <SectionHead n="04" eyebrow={contact.eyebrow} title={contact.title} body={contact.body} />
+  <div class="ask">
+    <ul class="ways" role="list">
+      <li><a class="label" href={contact.primary.href}>{to}</a></li>
+      {contact.secondary.map((s) => <li>{s.href ? <a class="label" href={s.href} rel="noopener">{s.label.replace(/[[\]]/g, '')} ↗</a> : <span class="label">{s.label.replace(/[[\]]/g, '')} · soon</span>}</li>)}
+    </ul>
+    <form id="write" data-scene="write" action={contact.primary.href} method="get" enctype="text/plain" data-to={to}>
+      <label><span class="label">Name*</span><input name="name" required autocomplete="name" placeholder="Enter name" /></label>
+      <label><span class="label">Subject</span><input name="subject" placeholder="Collaboration, hiring, feedback…" /></label>
+      <label class="wide"><span class="label">Message*</span><textarea name="body" required rows="4" placeholder="Enter message"></textarea></label>
+      <button class="send wide" type="submit"><span aria-hidden="true">↗</span><span>Send message</span></button>
+    </form>
   </div>
 </section>
+<script>
+  // compose the mail ourselves so spaces don't arrive as '+' and the name lands in the subject
+  const form = document.querySelector<HTMLFormElement>('#write')!;
+  form.addEventListener('submit', (e) => {
+    e.preventDefault();
+    const d = new FormData(form);
+    const subject = `${d.get('subject') || 'Hello'} — from ${d.get('name')}`;
+    location.href = `mailto:${form.dataset.to}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(String(d.get('body')))}`;
+  });
+</script>
 <style>
-  .word { white-space: nowrap; }
-  [data-l] { display: inline-block; } /* transforms need a box */
-  .contact { border-top: 1px solid var(--line); overflow: hidden; }
-  .in { padding-block: clamp(144px, 18vw, 280px) clamp(56px, 7vw, 104px); display: flex; flex-direction: column; }
-  .ask { display: flex; flex-direction: column; align-items: center; gap: 28px; text-align: center; }
-  .lede { max-width: 520px; }
-  .actions { display: flex; flex-wrap: wrap; justify-content: center; gap: 12px; }
-  .btn { display: inline-flex; align-items: center; text-decoration: none; cursor: default; border-radius: 999px; corner-shape: squircle; font-size: 17px; font-weight: 500; }
-  a.btn { cursor: pointer; }
-  .btn--solid { gap: 12px; padding: 17px 30px; background: var(--accent); color: var(--on-accent); }
-  .btn--line { padding: 17px 30px; color: var(--fg); }
+  .ask { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; align-items: end; }
+  .ways { display: grid; gap: 2px; }
+  .ways a { color: var(--fg); }
+  form { display: grid; grid-template-columns: 1fr 1fr; gap: 28px 16px; }
+  label { display: grid; gap: 6px; }
+  .wide { grid-column: 1 / -1; }
+  input, textarea { width: 100%; padding: 0 0 8px; border: 0; border-bottom: 1px solid var(--line); border-radius: 0; background: none; color: var(--fg); font: inherit; resize: vertical; transition: border-color 150ms ease; }
+  input::placeholder, textarea::placeholder { color: var(--soft); opacity: 1; }
+  input:focus, textarea:focus { outline: none; border-bottom-color: var(--fg); }
+  .send { height: 120px; display: flex; flex-direction: column; justify-content: space-between; align-items: flex-end; padding: 10px 12px; border: 0; background: var(--accent); color: var(--on-accent); font: inherit; cursor: pointer; transition: filter 150ms ease; }
+  .send span:last-child { align-self: flex-start; }
+  .send:hover { filter: brightness(1.12); }
+  .send:focus-visible { outline: 1px solid var(--fg); outline-offset: 2px; }
+  @media (max-width: 900px) { .ask { grid-template-columns: 1fr; } .ways { order: 1; } form { grid-template-columns: 1fr; } label { grid-column: 1 / -1; } .send { height: 88px; } }
 </style>

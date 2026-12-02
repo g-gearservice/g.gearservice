@@ -1,0 +1,35 @@
+---
+// The scene that closes the Work chapter, as mecha-xyz.webflow.io closes Investments with its own thesis: what the team
+// is, its pillars as two columns of label / value (the six steps and who owns each), and a gallery of framed line
+// drawings - the mark taken apart, one part filled in per frame.
+import Case from './Case.astro';
+import Mark from './Mark.astro';
+import { anatomy, process } from '../data/content';
+---
+<Case id="anatomy" tags={['g.gearservice', 'product team', 'seoul, kr']} name={anatomy.title[0].toUpperCase() + anatomy.title.slice(1)} desc={`${anatomy.body} ${process.body}`} cols={2}>
+  <Mark slot="cover" lit="all" />
+  <Fragment slot="rows">
+    {process.steps.map((s) => (
+      <div id={s.n === '01' ? 'process' : undefined}><dt class="label">{s.n} · {s.title}</dt><dd class="cap">{s.who}</dd></div>
+    ))}
+  </Fragment>
+  <div class="frames">
+    {anatomy.labels.map((l, i) => (
+      <figure class={`f f${i + 1}`} data-part={l.part} data-reveal-item>
+        <div class="pic"><Mark wire lit={l.part} /></div>
+        <figcaption class="label">0{i + 1} · {l.kicker} — {l.name}</figcaption>
+      </figure>
+    ))}
+  </div>
+</Case>
+<style>
+  /* staggered, like Mecha's galleries: two frames side by side, the right one dropped, then one wide frame */
+  .frames { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); row-gap: 72px; }
+  figure { margin: 0; display: grid; gap: 8px; min-width: 0; }
+  .f1 { grid-column: 1 / span 5; }
+  .f2 { grid-column: 7 / -1; margin-top: 120px; }
+  .f3 { grid-column: 3 / span 7; }
+  .pic { aspect-ratio: 4 / 3; display: grid; place-items: center; border: 1px solid var(--line); }
+  .pic :global(svg) { width: 76%; height: auto; overflow: visible; --wire: 4px; }
+  @media (max-width: 900px) { .frames { row-gap: 32px; } .f1, .f2, .f3 { grid-column: 1 / -1; margin-top: 0; } }
+</style>

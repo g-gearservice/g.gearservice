@@ -1,43 +1,22 @@
 ---
+// The close (mecha-xyz.webflow.io): the wordmark run across the whole column, over one ruled row - copyright, links.
 import Wordmark from './Wordmark.astro';
 import { footer } from '../data/content';
-import { wordmarkPaths } from '../data/marks';
-// the wordmark as a mask image, for red-black's .thr-img
-const wordmarkSvg = `<svg xmlns='http://www.w3.org/2000/svg' viewBox='103 227 875 142'>${wordmarkPaths.map((d) => `<path d='${d}'/>`).join('')}</svg>`;
 ---
 <footer data-section="footer">
-  <div class="wrap">
-    <div class="row">
-      <span class="copy"><span class="thr">© 2026</span> <span class="brand thr-img" style={`--shape:url("data:image/svg+xml,${encodeURIComponent(wordmarkSvg)}")`}><Wordmark /></span></span>
-      <nav aria-label="Footer">
-        {footer.nav.map((n) => n.href ? <a class="thr" href={n.href}>{n.label}</a> : <span class="ph thr">{n.label}</span>)}
-      </nav>
-    </div>
-  </div>
-  <!-- the whole mark, half-cropped by the page bottom; its arc tips stand on the row's top border -->
-  <div class="crop">
-    <div class="end" aria-hidden="true" data-reveal="rise">
-      <svg viewBox="103 369 875 447"><g class="mk" style="stroke:var(--mark)"><use href="#mark-top" /><use href="#mark-bot" /></g></svg>
-    </div>
+  <div class="big"><Wordmark /></div>
+  <div class="row foot">
+    <span class="label">© 2026 g.gearservice</span>
+    <nav aria-label="Footer">
+      {footer.nav.map((n) => n.href ? <a href={n.href} class="label">{n.label}</a> : <span class="label">{n.label.replace(/[[\]]/g, '')}</span>)}
+    </nav>
   </div>
 </footer>
 <style>
-  /* row and mark share one cell: the mark's top edge (the arc tips) is the row's top border, the row sits over the mark */
-  footer { display: grid; border-top: 0; overflow: hidden; font-family: var(--font-label); font-size: 13px; color: var(--soft); }
-  .wrap, .crop { grid-area: 1 / 1; align-self: start; }
-  .wrap { position: relative; z-index: 1; width: 100%; }
-  .row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0 24px; padding-top: 12px; }
-  /* row content in the reverse colour, like the header ghost: --rev difference-blended against the mark behind
-     (the blend sits on .wrap: its z-index makes it the stacking context, so a blend on .row would see nothing) */
-  .wrap { --rev: #fff; mix-blend-mode: difference; }
-  :global([data-colorway=red-black]) .wrap { --rev: #000; mix-blend-mode: normal; } /* paints through .thr (global.css); #000 = its fallback */
-  :global([data-colorway=red-mist]) .wrap { --rev: var(--fg); mix-blend-mode: normal; }
-  .row { --fg: var(--rev); --soft: var(--rev); color: var(--rev); }
-  .copy { padding-block: 12px; }
-  .brand { display: inline-block; vertical-align: middle; line-height: 0; color: var(--fg); font-weight: 500; letter-spacing: -0.03em; } /* a box the size of the artwork, so the red-black mask fits it */
-  nav { display: flex; flex-wrap: wrap; gap: 0 22px; }
-  nav a, .ph { color: var(--soft); text-decoration: none; padding-block: 12px; }
-  .crop { overflow: hidden; }
-  .end { width: 96vw; margin: 0 auto -24.5vw; }
-  .end > svg { display: block; width: 100%; height: auto; }
+  footer { padding: 160px var(--pad-x) var(--pad); }
+  .big :global([data-wordmark]) { display: block !important; width: 100% !important; height: auto !important; }
+  .foot { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px 24px; margin-top: 24px; padding-top: 10px; }
+  nav { display: flex; flex-wrap: wrap; gap: 4px 20px; }
+  nav a { color: var(--fg); }
+  @media (max-width: 900px) { footer { padding-top: 96px; } }
 </style>

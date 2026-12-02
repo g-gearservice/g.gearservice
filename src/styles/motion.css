@@ -1,183 +1,21 @@
 /* Motion. transform / opacity / clip-path only. Every hidden start state is gated by `.js`
    (added in <head>), so the page is complete without JS. Hooks are documented in notes/MOTION-WORKER.md. */
-:root { --lit-dim: 0.16; --reveal-y: 16px; }
+:root { --reveal-y: 16px; }
 
 html { scroll-behavior: auto; }
 @media (prefers-reduced-motion: no-preference) { html { scroll-behavior: smooth; } }
 html.lenis { scroll-behavior: auto; } /* Lenis animates scrollTop itself; native smooth would fight it */
 
-/* ---- Hero: per-letter rise + fade, 40ms stagger ---- */
-[data-section=hero] [data-letter] {
-  transform-box: fill-box; /* % in translate = the glyph's own height */
-  animation: letter-in 700ms var(--ease-out) both;
-  animation-delay: calc(var(--i) * 40ms);
-}
-[data-section=hero] [data-hero-logo] [data-mark-lit] { animation: fade-in 700ms var(--ease-out) 240ms both; }
-/* whole logo rises from below out of a blur; the letters stagger inside it */
-[data-section=hero] [data-hero-logo] { animation: blur-up 1100ms var(--ease-out) backwards; } /* not `both`: a held filter: blur(0) keeps the zooming logo on a filter surface */
-[data-hero-chrome] { animation: fade-in 300ms var(--ease-out) 160ms both; }
-@keyframes letter-in { from { opacity: 0; transform: translateY(14%); } to { opacity: 1; transform: none; } }
-@keyframes blur-up { from { opacity: 0; transform: translateY(48px); filter: blur(16px); } to { opacity: 1; transform: none; filter: blur(0); } }
-@keyframes fade-in { from { opacity: 0; } to { opacity: 1; } }
-.no-intro [data-letter], .no-intro [data-hero-logo], .no-intro [data-hero-logo] [data-mark-lit], .no-intro [data-hero-chrome] { animation: none !important; }
-@media (prefers-reduced-motion: reduce) {
-  [data-section=hero] [data-letter], [data-section=hero] [data-hero-logo], [data-section=hero] [data-hero-logo] [data-mark-lit], [data-hero-chrome] {
-    animation: fade-in 200ms ease both; animation-delay: 0s;
-  }
-}
-
-/* ---- Hero: pinned. First an intro scrubbed 1:1 by scroll (motion.ts, --intro px of it), then scenes.
-   --a (0→1) the wordmark pulls the whole lockup up until the symbol sits at the vertical centre;
-       then the wordmark rises on alone (motion.ts moves it), then --z (0→1) zooms the symbol until its arc tips touch the
-       viewport's top and bottom. Both are set on the logo only (inherits: false: no restyle of the SVGs under it).
-   Scenes: motion.ts sets [data-scene] 0-6 from the scroll past the intro; each change plays as a timed transition.
-   --p (0→1) the top arc goes up, the bottom arc down. The statement focuses in once they are open.
-   0 lockup · 1 parted + statement · 2 parted + body · 3 rejoined + "the mark is the team." · 4 top arc · 5 lens · 6 bottom arc
-   Static state (no JS) is --a/--z: 0, --p: 1 with room laid out in Hero.astro. ---- */
-@property --a { syntax: '<number>'; inherits: false; initial-value: 0; }
-@property --z { syntax: '<number>'; inherits: false; initial-value: 0; }
-@property --p { syntax: '<number>'; inherits: true; initial-value: 1; }
-/* symbol centre is y 592 of the 227-816 lockup = 62% of the box: lift the box 12% (+36px, half the header padding) to centre it.
-   Before the lift, a lockup taller than the room under the header hangs from the top (wordmark in view): --drop = half the overflow */
-[data-section=hero] [data-hero-logo] { translate: 0 calc((1 - var(--a)) * var(--drop, 0px) + var(--a) * (-12% - 36px)); }
-[data-section=hero] .half--top { transform: translateY(calc(var(--p) * -50%)); }
-[data-section=hero] .half--bot { transform: translateY(calc(var(--p) * 50%)); }
-.js [data-section=hero] {
-  --step: 70svh; /* scroll per scene */
-  height: calc(100svh + var(--intro, 0px) + 6 * var(--step)); margin-top: -72px; /* under the header so the pin starts at scroll 0 */
-}
-.js [data-section=hero] #anatomy { top: calc(var(--intro, 0px) + 2.5 * var(--step) + 72px); } /* mid scene 3 */ /* + the header's 72px: the anchor offset takes it back off */
-.js [data-hero-stage] {
-  position: sticky; top: 0; height: 100svh; padding-top: 72px; display: grid; align-content: center;
-  --p: 0;
-  /* logo width: as wide as the nav's content edges, capped so the symbol alone (447 of the 589 lockup units) still fits the screen.
-     100cqw (this stage), not 100vw: vw counts a classic scrollbar, and the extra width pushed the logo right of centre */
-  container-type: inline-size;
-  --lw: min(min(100cqw, var(--max)) - 2 * var(--gutter), (100svh - 72px - 2 * var(--gutter)) * 875 / 447);
-}
-.js [data-hero-stage] > .wrap { width: 100%; } /* auto margins would shrink it to the logo, which (container-type) has no content width */
-/* the captions' twin box: where the logo's centre lands once lifted (--a: 1), sizes times the zoom (Hero.astro) */
-.js [data-section=hero] [data-hero-lens] { margin: 0 auto; width: var(--lw); translate: 0 calc(-12% - 36px); --k: var(--zoom, 1); }
-.js [data-section=hero] [data-hero-logo] {
-  --drop: max(0px, (var(--lw) * 589 / 875 - (100svh - 72px - 2 * var(--gutter))) / 2);
-  margin: 0 auto; width: var(--lw);
-  /* zoom about the symbol's centre (a transform: no layout per frame); --zoom (motion.ts) = viewport height / symbol height,
-     portrait: viewport width / logo width. The symbol is 875 x 447, so landscape sides bleed past the screen. */
-  transform-origin: 50% 62%; scale: calc(1 + var(--z) * (var(--zoom, 1) - 1));
-}
-/* --p flips per scene; the halves' transform built from it transitions, so the compositor plays the travel (transitioning
-   the registered var itself re-styled the whole stage every frame - the arc split stuttered) */
-.js :is([data-scene="1"], [data-scene="2"]) { --p: 1; }
-/* captions fade and rise in; on the rejoin the arcs close first, then the anatomy caption comes in.
-   a slide, not a scale: a scaling text layer is resampled every frame and the glyphs shimmer */
-.js [data-hero-stage] [data-copy] {
-  opacity: 0; transform: translateY(12px);
-  transition: opacity 300ms var(--ease-out), transform 300ms var(--ease-out);
-}
-.js [data-scene="1"] [data-copy="1"], .js [data-scene="2"] [data-copy="2"], .js [data-scene="3"] [data-copy="3"], .js [data-scene="4"] [data-copy="4"], .js [data-scene="5"] [data-copy="5"], .js [data-scene="6"] [data-copy="6"] {
-  opacity: 1; transform: none;
-  transition-duration: 600ms; transition-delay: 250ms; /* the outgoing caption clears first */
-}
-.js [data-hero-stage][data-scene="3"] [data-copy="3"] { transition-delay: 600ms; } /* waits for the arcs to meet */
-.js [data-hero-stage][data-scene="1"] [data-copy="1"] { transition-delay: 450ms; } /* waits for the arcs to open */
-/* highlight: the whole mark dims, the scene's part lights */
-.js [data-hero-stage] svg.half:not(.part) { transition: transform 1000ms var(--ease-out), opacity 600ms var(--ease-out); }
-.js :is([data-scene="4"], [data-scene="5"], [data-scene="6"]) svg.half:not(.part) { opacity: var(--lit-dim); }
-.js [data-hero-stage] svg.part { opacity: 0; transition: opacity 600ms var(--ease-out); }
-.js [data-scene="4"] svg.part[data-lit=T], .js [data-scene="5"] svg.part[data-lit=C], .js [data-scene="6"] svg.part[data-lit=B] { opacity: 1; }
-@media (prefers-reduced-motion: reduce) {
-  /* scenes still change, without the travel: positions jump, captions and highlights cross-fade */
-  .js [data-hero-stage][data-scene] svg.half { transition-property: opacity; }
-  .js [data-hero-stage] [data-copy] { transform: none; }
-}
-
-/* ---- Process: pinned, scenes picked by scroll (motion.ts sets [data-scene] on the stage, [data-state] on each step).
-   Wide screens with motion only; elsewhere the steps keep the one-shot reveal below.
-   -1 heading blurred out · 0 heading centred (--drop), focuses in, steps hidden · 1-6 block lifted (--lift), heading blurred out, steps set large, step n rises in, its rule draws, earlier steps dim · 7 all lit, the row pops forward ---- */
-@media (min-width: 1000px) and (min-height: 640px) and (prefers-reduced-motion: no-preference) {
-  .js [data-section=process] { height: calc(100svh + 8 * var(--step)); --step: 45svh; }
-  .js [data-process-stage] { position: sticky; top: 0; height: 100svh; padding-top: 72px; display: grid; align-content: center; }
-  .js [data-process-stage] .in { padding-block: 0; }
-  .js [data-process-stage] [data-process-steps] { grid-template-columns: repeat(6, 1fr); transition: scale 400ms var(--ease-out); }
-  /* scene 7, all steps lit: the row springs forward (easeOutBack overshoot), once; settles back plainly on the way up */
-  .js [data-process-stage][data-scene="7"] [data-process-steps] { scale: 1.05; transition: scale 700ms cubic-bezier(0.34, 1.56, 0.64, 1) 250ms; }
-  .js [data-process-stage] [data-process-head] { transition: transform 900ms var(--ease-in-out), opacity 900ms var(--ease-out), filter 900ms var(--ease-out); }
-  /* scene -1 (section still scrolling in): the heading waits, centred and blurred out; it focuses in once the stage pins.
-     Its own one-shot reveals (slide up) are off here: they would run on top of the blur */
-  .js [data-process-stage][data-scene="-1"] [data-process-head] { opacity: 0; filter: blur(16px); transition-duration: 900ms, 300ms, 300ms; }
-  .js [data-process-stage] [data-process-head] [data-reveal] { opacity: 1; transform: none; transition: none; }
-  .js [data-process-stage] [data-process-head] [data-reveal] .eyebrow__rule { transform: none; }
-  /* scenes 1+: the block rises until the steps are centred; the heading goes up with it and steps back */
-  .js [data-process-stage] .in { transition: transform 900ms var(--ease-in-out); }
-  .js [data-process-stage][data-scene]:not([data-scene="-1"], [data-scene="0"]) .in { transform: translateY(calc(-1 * var(--lift, 0px))); }
-  .js [data-process-stage][data-scene]:not([data-scene="-1"], [data-scene="0"]) [data-process-head] { opacity: 0; filter: blur(16px); transform: translateY(-40px); } /* drifts up and blurs out, like the team heading */
-  /* the steps have the screen to themselves: set larger than in flow (sizes, not scale: a scaled text layer shimmers) */
-  .js [data-process-stage] li .n { font-size: clamp(64px, 6.5vw, 112px); }
-  .js [data-process-stage] li .shape { max-width: 160px; }
-  .js [data-process-stage] li h3 { font-size: clamp(24px, 2.1vw, 32px); }
-  .js [data-process-stage] li .desc { font-size: 18px; }
-  .js [data-process-stage] li .who { font-size: 14px; }
-  .js [data-process-stage]:is([data-scene="-1"], [data-scene="0"]) [data-process-head] { transform: translateY(var(--drop, 0px)); }
-  .js [data-process-stage][data-scene="0"] [data-process-head] { transition-delay: 200ms; } /* back to 0: step 01 clears first */
-  /* overrides the one-shot reveal (data-reveal-item) on the steps */
-  .js [data-process-stage][data-scene] li[data-reveal-item] {
-    opacity: 1; transform: none;
-    transition: opacity 600ms var(--ease-out), transform 600ms var(--ease-out);
-  }
-  .js [data-process-stage][data-scene] li[data-reveal-item][data-state=next] { opacity: 0; transform: translateY(24px); transition-duration: 300ms; }
-  .js [data-process-stage][data-scene] li[data-reveal-item][data-state=past] { opacity: .32; }
-  /* scene 1: the heading moves up first, then step 01 comes in under it */
-  .js [data-process-stage][data-scene="1"] li[data-reveal-item][data-state=now] { transition-delay: 550ms; }
-  .js [data-process-stage][data-scene="1"] li[data-reveal-item][data-state=now] .rule { transition-delay: 700ms; }
-  .js [data-process-stage][data-scene] li[data-reveal-item] .rule { transform: none; transition: transform 700ms var(--ease-out) 150ms; }
-  .js [data-process-stage][data-scene] li[data-reveal-item][data-state=next] .rule { transform: scaleX(0); transition-delay: 0s; }
-}
-
 /* ---- Scroll reveal (one-shot; motion.ts adds .is-in) ---- */
-.js [data-reveal]:not([data-reveal=part], [data-reveal=rise], [data-reveal=letters]), .js [data-reveal-item] {
+.js [data-reveal], .js [data-reveal-item] {
   opacity: 0; transform: translateY(var(--reveal-y));
 }
-.js [data-reveal=display] { --reveal-y: 24px; }
-.js [data-reveal]:where(:not([data-reveal=letters])).is-in, .js [data-reveal-item].is-in { /* :where keeps the specificity the overrides below expect */
+.js [data-reveal].is-in, .js [data-reveal-item].is-in {
   opacity: 1; transform: none;
   transition: opacity 600ms var(--ease-out) calc(var(--i, 0) * 60ms), transform 600ms var(--ease-out) calc(var(--i, 0) * 60ms);
 }
 
-/* team marks: the part enters from the side it lives on */
-.js [data-reveal=part][data-from=top]    { clip-path: inset(0 0 100% 0); }
-.js [data-reveal=part][data-from=bottom] { clip-path: inset(100% 0 0 0); }
-.js [data-reveal=part][data-from=center] { clip-path: inset(0 50% 0 50%); }
-.js [data-reveal=part].is-in { clip-path: inset(0); transition: clip-path 700ms var(--ease-out); }
-
-/* letters: the hero wordmark's entrance - the line rises out of a blur, the letters stagger in 40ms apart.
-   Animation only: kept out of the generic reveal above, whose fade + slide would run on top of it */
-.js [data-reveal=letters] { opacity: 0; }
-.js [data-reveal=letters].is-in { opacity: 1; animation: blur-up 1100ms var(--ease-out) backwards; }
-.js [data-reveal=letters].is-in [data-l] { animation: letter-in 700ms var(--ease-out) calc(var(--l) * 40ms) both; }
-
-/* footer mark rises from the baseline */
-.js [data-reveal=rise] { clip-path: inset(100% 0 0 0); }
-.js [data-reveal=rise].is-in { clip-path: inset(0); transition: clip-path 800ms var(--ease-out); }
-
-/* process rules + eyebrow rules draw left to right with their row */
-.js [data-reveal-item] .rule { transform: scaleX(0); }
-.js [data-reveal-item].is-in .rule { transform: none; transition: transform 600ms var(--ease-out) calc(var(--i, 0) * 60ms + 120ms); }
-.js .eyebrow[data-reveal] .eyebrow__rule { transform: scaleX(0); }
-.js .eyebrow[data-reveal].is-in .eyebrow__rule { transform: none; transition: transform 600ms var(--ease-out) calc(var(--i, 0) * 60ms + 120ms); }
-
 @media (prefers-reduced-motion: reduce) {
-  .js [data-reveal], .js [data-reveal-item], .js [data-l] { transform: none !important; clip-path: none !important; animation: none !important; }
-  .js [data-reveal], .js [data-reveal-item] { opacity: 0; }
+  .js [data-reveal], .js [data-reveal-item] { transform: none !important; }
   .js [data-reveal].is-in, .js [data-reveal-item].is-in { opacity: 1; transition: opacity 200ms ease; }
-  .js .rule, .js .eyebrow__rule { transform: none !important; }
 }
-
-/* ---- Links + press ---- */
-:where(.page a, footer a) { transition: opacity 150ms ease; }
-.cta { transition: opacity 150ms ease, transform 160ms var(--ease-out); }
-.cta:active { transform: scale(.97); transition-duration: 150ms, 100ms; } /* respond on press, not release */
-@media (hover: hover) and (pointer: fine) {
-  header nav a:not(.cta):hover, footer nav a:hover, [data-section=work] a:hover { text-decoration: underline; text-underline-offset: .2em; }
-  .cta:hover { opacity: .85; }
-}
-@media (prefers-reduced-motion: reduce) { .cta:active { transform: none; opacity: .85; } }
