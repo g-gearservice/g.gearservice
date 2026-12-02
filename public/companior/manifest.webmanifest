@@ -1,0 +1,16 @@
+{
+  "name": "Companior",
+  "short_name": "Companior",
+  "description": "내 폴더를 Vanguard 팀 워크스페이스의 기준과 항상 비교하는 앱",
+  "lang": "ko",
+  "start_url": "app/",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#ffffff",
+  "theme_color": "#ffffff",
+  "icons": [
+    { "src": "icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "icon-512.png", "sizes": "512x512", "type": "image/png" },
+    { "src": "icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}
