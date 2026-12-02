@@ -1,13 +1,16 @@
 // All copy from Proto-R1-A.dc.html, kept out of markup.
 import type { MarkPart } from './marks';
 
+// the chapters (mecha-xyz.webflow.io): top tabs and the side index
 export const nav = [
-  { href: '#anatomy', label: 'anatomy' },
   { href: '#work', label: 'work' },
+  { href: '#team', label: 'team' },
   { href: '#log', label: 'log' },
+  { href: '#contact', label: 'contact' },
 ];
 
 export const statement = {
+  kicker: 'g.gearservice · a product team in seoul',
   title: ['two arcs,', 'one lens.'],
   body: 'One unbroken flow from planning to operations. Two teams and one lead interlock like a single mark, facing the same direction.',
 };
@@ -26,6 +29,7 @@ export const anatomy = {
 export const team = {
   eyebrow: 'team',
   title: 'one lead, two teams.',
+  body: 'Each team owns one part of the mark, and every piece of work passes through all three.',
   alpha: {
     kicker: 'top arc · operations',
     name: 'alpha',
@@ -77,11 +81,11 @@ export const work = {
   eyebrow: 'work',
   title: 'things we make.',
   items: [
-    { name: 'regiontype.com', href: 'https://regiontype.com', embed: true, desc: 'A web game that teaches Seoul place names through typing.', statuses: [{ kind: 'done', label: 'live' }, { kind: 'plan', label: 'marketing prep' }] },
-    { name: 'regiontype for mac', href: '', desc: 'A macOS app.', statuses: [{ kind: 'prog', label: 'in progress' }] },
-    { name: 'minimetrotype', href: '', desc: 'A typing game experiment.', statuses: [{ kind: 'exp', label: 'experiment' }] },
-    { name: 'reportal', href: '', desc: 'A Chrome extension that restyles the school portal.', statuses: [{ kind: 'exp', label: 'experiment' }] },
-  ] as { name: string; href: string; embed?: boolean; desc: string; statuses: Status[] }[],
+    { name: 'regiontype.com', tags: ['regiontype.com', 'web game', 'typing · seoul'], href: 'https://regiontype.com', embed: true, desc: 'A web game that teaches Seoul place names through typing.', statuses: [{ kind: 'done', label: 'live' }, { kind: 'plan', label: 'marketing prep' }] },
+    { name: 'regiontype for mac', tags: ['macos', 'app', 'typing · seoul'], href: '', desc: 'A macOS app.', statuses: [{ kind: 'prog', label: 'in progress' }] },
+    { name: 'minimetrotype', tags: ['web', 'game', 'experiment'], href: '', desc: 'A typing game experiment.', statuses: [{ kind: 'exp', label: 'experiment' }] },
+    { name: 'reportal', tags: ['chrome', 'extension', 'school portal'], href: '', desc: 'A Chrome extension that restyles the school portal.', statuses: [{ kind: 'exp', label: 'experiment' }] },
+  ] as { name: string; tags: string[]; href: string; embed?: boolean; desc: string; statuses: Status[] }[],
 };
 
 export const log = {

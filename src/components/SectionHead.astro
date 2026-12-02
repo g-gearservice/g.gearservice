@@ -1,0 +1,18 @@
+---
+// Every section opens the way mecha-xyz.webflow.io's do: its number and name as pill tags joined by a rule, one big
+// statement sentence, and the paragraph (or whatever the slot holds) set small, off to the right half.
+interface Props { n: string; eyebrow: string; title: string | string[]; body?: string }
+const { n, eyebrow, title, body } = Astro.props;
+const lines = Array.isArray(title) ? title : [title];
+---
+<header class="head">
+  <div class="chips"><span class="chip">{n}</span><i></i><span class="chip">{eyebrow}</span></div>
+  <h2 class="statement cap" data-reveal>{lines.join(' ')}</h2>
+  <div class="head__body"><slot>{body && <p class="mid muted" data-reveal>{body}</p>}</slot></div>
+</header>
+<style>
+  .head { display: grid; gap: 32px; padding-bottom: 64px; }
+  .head__body { margin-left: 50%; max-width: 40ch; }
+  .head__body:empty { display: none; }
+  @media (max-width: 900px) { .head { gap: 24px; padding-bottom: 40px; } .head__body { margin-left: 0; } }
+</style>

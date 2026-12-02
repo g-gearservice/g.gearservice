@@ -1,0 +1,303 @@
+---
+// Companior landing. Served at companior.gdotgear.services/ (worker/index.js maps the host onto /companior/), so every
+// link here is relative. The window in the hero is live HTML in the app's own styles, not a screenshot.
+---
+<!doctype html>
+<html lang="ko">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="robots" content="noindex, nofollow" />
+    <meta name="color-scheme" content="light" />
+    <meta name="theme-color" content="#ffffff" />
+    <title>Companior · 팀 워크스페이스와 내 폴더를 항상 비교하는 앱</title>
+    <meta name="description" content="Companior는 정해 둔 폴더를 Vanguard 팀 기준과 계속 견주고, 달라진 파일을 바로 알려 줍니다. 파일 내용은 컴퓨터를 떠나지 않아요." />
+    <meta property="og:type" content="website" />
+    <meta property="og:title" content="Companior" />
+    <meta property="og:description" content="팀 워크스페이스와 내 폴더를 항상 비교하는 앱." />
+    <link rel="manifest" href="manifest.webmanifest" />
+    <link rel="icon" href="icon.svg" type="image/svg+xml" />
+    <link rel="apple-touch-icon" href="icon-192.png" />
+    <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin />
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/pretendard@1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css" />
+  </head>
+  <body>
+    <a class="skip" href="#main">본문으로 건너뛰기</a>
+    <header class="nav">
+      <nav class="nav-l" aria-label="주요 메뉴">
+        <a href="#how">작동 방식</a>
+        <a href="#get">받는 방법</a>
+        <a href="https://gdotgear.services/untitledboard/">Untitledboard</a>
+      </nav>
+      <a class="logo" href="./" aria-label="Companior 홈">
+        <svg viewBox="0 0 100 100" aria-hidden="true"><rect width="100" height="100" rx="22" fill="#111" /><path d="M50 32.7a20 20 0 0 1 0 34.6a20 20 0 0 1 0-34.6z" fill="#00c575" /><g fill="none" stroke="#fff" stroke-width="5"><circle cx="40" cy="50" r="20" /><circle cx="60" cy="50" r="20" /></g></svg>
+      </a>
+      <div class="nav-r"><a class="pill soft sm" href="app/">앱 열기</a></div>
+    </header>
+
+    <main id="main">
+      <section class="hero wrap">
+        <h1>팀 워크스페이스와 내 폴더를<br />항상 비교하는 앱.</h1>
+        <p class="lede">Companior는 정해 둔 폴더를 Vanguard 팀 기준과 계속 견주고, 달라진 파일을 바로 알려 줍니다.</p>
+        <div class="cta">
+          <button type="button" class="pill dark" data-install>Companior 받기</button>
+          <a class="pill soft" href="app/">웹에서 열기</a>
+        </div>
+        <p class="fact">파일 내용은 컴퓨터를 떠나지 않아요. 올라가는 건 파일 경로, 크기, 수정 시각, SHA-256 지문뿐이에요.</p>
+
+        <div class="stage">
+          <div class="win" role="img" aria-label="Companior 앱 화면: brand-kit 폴더에서 파일 3개가 팀 기준과 다르다고 알려 주는 모습">
+            <div class="win-bar" aria-hidden="true"><i></i><i></i><i></i></div>
+            <div class="win-body" aria-hidden="true">
+              <div class="m-side">
+                <div class="m-ws"><svg viewBox="0 0 100 100"><rect width="100" height="100" rx="22" fill="#111" /><path d="M50 32.7a20 20 0 0 1 0 34.6a20 20 0 0 1 0-34.6z" fill="#00c575" /><g fill="none" stroke="#fff" stroke-width="5"><circle cx="40" cy="50" r="20" /><circle cx="60" cy="50" r="20" /></g></svg><span><b>Companior</b><small>Vanguard</small></span></div>
+                <p class="m-h">컴페어 폴더</p>
+                <div class="m-item on"><span class="d diff"></span>brand-kit<em>3</em></div>
+                <div class="m-item"><span class="d ok"></span>launch-deck</div>
+                <div class="m-item"><span class="d ok"></span>research-q1</div>
+                <div class="m-item add">＋ 폴더 추가</div>
+              </div>
+              <div class="m-main">
+                <div class="m-icon">📁</div>
+                <div class="m-title">brand-kit</div>
+                <div class="m-meta">오늘 오후 3:10에 올린 팀 기준 · 파일 128개 · 34.2MB</div>
+                <div class="m-verdict"><span class="m-n">3</span><div><b>파일 3개가 팀 기준과 달라요</b><small>같은 파일 125개 · 오후 3:42에 확인</small></div><span class="m-btn">내 폴더를 팀 기준으로 올리기</span></div>
+                <div class="m-row head"><span>파일</span><span>상태</span><span>내 폴더</span><span>팀 기준</span></div>
+                <div class="m-row"><span class="mono"><i>logo/</i>mark.svg</span><span><b class="tag o">내용이 다름</b></span><span>4.1KB</span><span>3.8KB</span></div>
+                <div class="m-row"><span class="mono"><i>docs/</i>readme-draft.md</span><span><b class="tag b">내 폴더에만</b></span><span>2.0KB</span><span class="none">없음</span></div>
+                <div class="m-row"><span class="mono"><i>fonts/</i>pretendard.zip</span><span><b class="tag p">팀에만</b></span><span class="none">없음</span><span>12.6MB</span></div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section class="how wrap" id="how">
+        <h2>폴더를 정하면,<br />비교는 Companior가 합니다.</h2>
+        <div class="cards">
+          <article class="card">
+            <div class="frag f-pick" aria-hidden="true"><span class="f-folder">📁 brand-kit</span><span class="f-arrow"></span><span class="tag g">팀 기준</span></div>
+            <h3>폴더를 정합니다</h3>
+            <p>폴더를 추가하면 그 순간의 내용이 팀 기준이 됩니다. 팀원은 같은 이름의 자기 폴더를 연결하기만 하면 돼요.</p>
+          </article>
+          <article class="card">
+            <div class="frag f-badge" aria-hidden="true"><span class="f-app"><svg viewBox="0 0 100 100"><rect width="100" height="100" rx="22" fill="#111" /><path d="M50 32.7a20 20 0 0 1 0 34.6a20 20 0 0 1 0-34.6z" fill="#00c575" /><g fill="none" stroke="#fff" stroke-width="5"><circle cx="40" cy="50" r="20" /><circle cx="60" cy="50" r="20" /></g></svg><em>3</em></span></div>
+            <h3>계속 비교합니다</h3>
+            <p>앱이 열려 있는 동안 파일이 바뀌면 늦어도 30초 안에 다시 견주고, 다른 파일 수를 Dock 아이콘에 띄웁니다.</p>
+          </article>
+          <article class="card">
+            <div class="frag f-rows" aria-hidden="true">
+              <span><b class="tag o">내용이 다름</b><small>내 쪽이 최근</small></span>
+              <span><b class="tag p">팀에만</b><small>내 폴더에 없음</small></span>
+              <span><b class="tag g">같음</b><small>125개</small></span>
+            </div>
+            <h3>기준을 맞춥니다</h3>
+            <p>어느 파일이 다르고 어느 쪽이 최근인지 봅니다. 내 폴더가 맞으면 팀 기준으로 올리고, 아니면 내 폴더를 고칩니다.</p>
+          </article>
+        </div>
+      </section>
+
+      <section class="get wrap" id="get">
+        <h2>Companior 받는 방법</h2>
+        <div class="cards two">
+          <article class="card">
+            <h3>앱으로 설치</h3>
+            <ol>
+              <li>Chrome이나 Edge에서 이 페이지를 엽니다.</li>
+              <li>주소창 오른쪽의 설치 아이콘을 누르거나, 아래 버튼을 누릅니다.</li>
+              <li>Dock에 올라온 Companior를 열고 팀 키로 연결합니다.</li>
+            </ol>
+            <button type="button" class="pill dark sm" data-install>Companior 설치</button>
+          </article>
+          <article class="card">
+            <h3>웹에서 바로 열기</h3>
+            <p>설치하지 않고 탭에서 써도 똑같이 비교합니다. Chrome, Edge, Arc에서 동작하고, Safari와 Firefox는 폴더 읽기를 지원하지 않아요.</p>
+            <a class="pill soft sm" href="app/">웹에서 열기</a>
+          </article>
+        </div>
+        <p class="install-note" id="install-note" role="status"></p>
+      </section>
+    </main>
+
+    <footer class="foot wrap">
+      <span>Companior · G.gear service Vanguard 팀 전용</span>
+      <nav aria-label="바닥글"><a href="app/">앱 열기</a><a href="https://gdotgear.services/untitledboard/">Untitledboard</a><a href="https://gdotgear.services/">g.gearservice</a></nav>
+    </footer>
+
+    <script is:inline>
+      // "받기" = the browser's own install prompt when it offers one; otherwise point at the manual steps.
+      (function () {
+        var deferred;
+        addEventListener('beforeinstallprompt', function (e) { e.preventDefault(); deferred = e; });
+        addEventListener('appinstalled', function () { document.getElementById('install-note').textContent = '설치했어요. Dock이나 Launchpad에서 Companior를 열어 주세요.'; });
+        document.querySelectorAll('[data-install]').forEach(function (b) {
+          b.addEventListener('click', function () {
+            if (deferred) { deferred.prompt(); deferred = null; return; }
+            var get = document.getElementById('get');
+            document.getElementById('install-note').textContent = matchMedia('(display-mode: standalone)').matches
+              ? '이미 앱으로 열려 있어요.'
+              : '이 브라우저에서는 설치 창을 바로 띄울 수 없어요. Chrome이나 Edge 주소창의 설치 아이콘을 누르거나, 웹에서 바로 열어 주세요.';
+            get.scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
+          });
+        });
+      })();
+    </script>
+
+    <style is:global>
+      :root {
+        --ink: #0f0f0f; --soft: #5f5e5b; --faint: #9b9a97; --line: rgba(15, 15, 15, 0.1); --paper: #f6f5f4;
+        --green: #2f9e6e; --amber: #d9730d;
+        --font: 'Pretendard Variable', Pretendard, ui-sans-serif, -apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, sans-serif;
+        --mono: ui-monospace, 'SF Mono', Menlo, Consolas, monospace;
+        --ease: cubic-bezier(0.32, 0.72, 0, 1);
+        --edge: clamp(20px, 8.6vw, 172px);
+      }
+      *, *::before, *::after { box-sizing: border-box; }
+      html { -webkit-text-size-adjust: 100%; scroll-padding-top: 88px; }
+      body { margin: 0; background: #fff; color: var(--ink); font: 400 16px/1.5 var(--font); -webkit-font-smoothing: antialiased; word-break: keep-all; }
+      a { color: inherit; text-decoration: none; }
+      button { font: inherit; cursor: pointer; }
+      h1, h2, h3, p, ol { margin: 0; }
+      h1, h2, .lede { text-wrap: balance; }
+      .wrap { padding-inline: var(--edge); max-width: 2000px; margin-inline: auto; }
+      .skip { position: absolute; left: 12px; top: -48px; z-index: 20; padding: 8px 12px; border-radius: 8px; background: var(--ink); color: #fff; }
+      .skip:focus { top: 12px; }
+      :focus-visible { outline: 2px solid #2383e2; outline-offset: 3px; border-radius: 6px; }
+
+      /* ---- nav: links left, mark centre, action right ---- */
+      .nav { position: sticky; top: 0; z-index: 10; display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; height: 84px; padding-inline: var(--edge); background: #fff; }
+      .nav-l { display: flex; gap: clamp(16px, 3vw, 42px); font-weight: 500; }
+      .nav-l a { padding: 6px 0; background: linear-gradient(currentColor, currentColor) 0 100% / 0 1.5px no-repeat; transition: background-size 240ms var(--ease); }
+      .nav-l a:hover { background-size: 100% 1.5px; }
+      .logo { display: block; width: 44px; height: 44px; transition: transform 200ms var(--ease); }
+      .logo:hover { transform: rotate(-6deg) scale(1.04); }
+      .logo svg { display: block; width: 100%; height: 100%; }
+      .nav-r { display: flex; justify-content: flex-end; }
+
+      .pill { display: inline-flex; align-items: center; justify-content: center; height: 58px; padding: 0 32px; border: 0; border-radius: 999px; font-size: 20px; font-weight: 600; letter-spacing: -0.01em; white-space: nowrap;
+        transition: background-color 160ms ease, transform 160ms var(--ease); }
+      .pill.sm { height: 42px; padding: 0 18px; font-size: 16px; }
+      .pill.dark { background: var(--ink); color: #fff; }
+      .pill.dark:hover { background: #33322f; transform: translateY(-1px); }
+      .pill.soft { background: var(--paper); color: var(--ink); }
+      .pill.soft:hover { background: #ebeae7; transform: translateY(-1px); }
+      .card .pill.soft { background: #fff; box-shadow: 0 0 0 1px var(--line); }
+      .card .pill.soft:hover { background: #fbfbfa; }
+      .pill:active { transform: scale(0.97) !important; transition-duration: 80ms; }
+
+      /* ---- hero ---- */
+      .hero { padding-top: clamp(48px, 9vh, 112px); text-align: center; }
+      .hero h1 { font-size: clamp(38px, 6.2vw, 92px); font-weight: 700; line-height: 1.12; letter-spacing: -0.035em; }
+      .lede { max-width: 30em; margin: 28px auto 0; font-size: clamp(17px, 1.6vw, 23px); line-height: 1.45; letter-spacing: -0.01em; }
+      .cta { display: flex; justify-content: center; flex-wrap: wrap; gap: 12px; margin-top: 36px; }
+      .fact { margin-top: 20px; font-size: 14px; color: var(--soft); }
+      .hero > :not(.stage) { animation: rise 700ms var(--ease) both; }
+      .hero .lede { animation-delay: 60ms; } .hero .cta { animation-delay: 120ms; } .hero .fact { animation-delay: 160ms; }
+      @keyframes rise { from { opacity: 0; transform: translateY(14px); } }
+
+      /* painted ground in the house colours: greens, an amber sun */
+      .stage { position: relative; margin-top: clamp(40px, 6vh, 72px); padding: clamp(20px, 3.4vw, 44px) clamp(12px, 8.6vw, 144px) 0; border-radius: 18px; overflow: hidden; isolation: isolate; background: #2b8a5f;
+        animation: stage 900ms 180ms var(--ease) both; }
+      @keyframes stage { from { opacity: 0; transform: translateY(28px) scale(0.985); } }
+      .stage::before { content: ''; position: absolute; z-index: -2; inset: -18%; filter: blur(34px) saturate(118%);
+        background:
+          radial-gradient(26% 34% at 64% 8%, #fcae17 0 28%, transparent 64%),
+          radial-gradient(42% 52% at 10% 26%, #a7e3c1, transparent 70%),
+          radial-gradient(40% 54% at 94% 62%, #d4f0df, transparent 70%),
+          radial-gradient(52% 60% at 36% 96%, #0f5e3d, transparent 72%),
+          radial-gradient(40% 40% at 78% 96%, #00c575, transparent 70%); }
+      .stage::after { content: ''; position: absolute; z-index: -1; inset: 0; opacity: 0.22; mix-blend-mode: soft-light;
+        background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='240' height='240'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2'/%3E%3C/filter%3E%3Crect width='240' height='240' filter='url(%23n)'/%3E%3C/svg%3E"); }
+
+      /* the app window, live HTML */
+      .win { text-align: left; border-radius: 14px 14px 0 0; background: #fff; box-shadow: 0 0 0 1px rgba(15, 15, 15, 0.06), 0 24px 60px rgba(8, 40, 26, 0.35); overflow: hidden; font-size: 14px; color: #37352f; }
+      .win-bar { display: flex; gap: 8px; align-items: center; height: 44px; padding: 0 16px; background: #f7f7f5; border-bottom: 1px solid rgba(55, 53, 47, 0.09); }
+      .win-bar i { width: 12px; height: 12px; border-radius: 50%; background: #e3e2e0; }
+      .win-body { display: grid; grid-template-columns: 232px minmax(0, 1fr); min-height: 430px; }
+      .m-side { padding: 12px 8px; background: #f7f7f5; border-right: 1px solid rgba(55, 53, 47, 0.09); }
+      .m-ws { display: flex; align-items: center; gap: 10px; padding: 4px 8px 12px; }
+      .m-ws svg { width: 26px; height: 26px; }
+      .m-ws span { display: grid; line-height: 1.25; }
+      .m-ws b { font-weight: 600; }
+      .m-ws small, .m-h { font-size: 12px; color: rgba(55, 53, 47, 0.65); }
+      .m-h { margin: 10px 8px 4px; font-weight: 500; }
+      .m-item { display: flex; align-items: center; gap: 10px; height: 30px; padding: 0 8px 0 10px; border-radius: 6px; font-weight: 500; color: rgba(55, 53, 47, 0.65); }
+      .m-item.on { background: rgba(55, 53, 47, 0.1); color: #37352f; }
+      .m-item.add { font-weight: 400; }
+      .m-item em { margin-left: auto; min-width: 18px; height: 18px; border-radius: 9px; background: var(--amber); color: #fff; font: 600 11px/18px var(--font); text-align: center; }
+      .d { width: 8px; height: 8px; border-radius: 50%; }
+      .d.ok { background: var(--green); } .d.diff { background: var(--amber); }
+      .m-main { padding: 28px clamp(16px, 4vw, 56px) 0; min-width: 0; }
+      .m-icon { font-size: 44px; line-height: 1.2; }
+      .m-title { margin-top: 4px; font-size: 30px; font-weight: 700; letter-spacing: -0.02em; }
+      .m-meta { color: rgba(55, 53, 47, 0.65); }
+      .m-verdict { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin: 18px 0 14px; padding: 14px 16px; border-radius: 8px; background: #fbf1e6; }
+      .m-verdict div { flex: 1; min-width: 180px; display: grid; }
+      .m-verdict b { font-size: 16px; font-weight: 600; }
+      .m-verdict small { font-size: 13px; color: rgba(55, 53, 47, 0.65); }
+      .m-n { display: grid; place-items: center; width: 34px; height: 34px; border-radius: 50%; background: var(--amber); color: #fff; font-weight: 700; }
+      .m-btn { display: inline-flex; align-items: center; height: 32px; padding: 0 12px; border-radius: 6px; background: #2383e2; color: #fff; font-weight: 500; white-space: nowrap; }
+      .m-row { display: grid; grid-template-columns: minmax(0, 1fr) 104px 76px 76px; gap: 8px; align-items: center; min-height: 40px; border-bottom: 1px solid rgba(55, 53, 47, 0.09); }
+      .m-row.head { min-height: 32px; color: rgba(55, 53, 47, 0.65); }
+      .mono { font: 13px/1.5 var(--mono); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+      .mono i { font-style: normal; color: rgba(55, 53, 47, 0.55); }
+      .none { color: rgba(55, 53, 47, 0.38); }
+      .tag { display: inline-flex; align-items: center; height: 20px; padding: 0 6px; border-radius: 4px; font-size: 12px; font-weight: 400; color: #32302c; white-space: nowrap; }
+      .tag.o { background: #fadec9; } .tag.b { background: #d3e5ef; } .tag.p { background: #f5e0e9; } .tag.g { background: #dbeddb; }
+
+      /* ---- sections ---- */
+      .how, .get { padding-top: clamp(96px, 16vh, 176px); }
+      h2 { font-size: clamp(30px, 4.2vw, 60px); font-weight: 700; line-height: 1.15; letter-spacing: -0.03em; }
+      .cards { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; margin-top: clamp(32px, 5vh, 56px); }
+      .cards.two { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      .card { display: flex; flex-direction: column; align-items: flex-start; gap: 10px; padding: 28px; border-radius: 16px; background: var(--paper); transition: transform 240ms var(--ease), box-shadow 240ms ease; }
+      .card:hover { transform: translateY(-2px); box-shadow: 0 10px 30px rgba(15, 15, 15, 0.07); }
+      .card h3 { font-size: 22px; font-weight: 700; letter-spacing: -0.02em; }
+      .card p, .card ol { color: var(--soft); }
+      .card ol { padding-left: 1.2em; display: grid; gap: 4px; }
+      .card .pill { margin-top: auto; }
+      .get .card { gap: 14px; }
+      .frag { display: flex; align-items: center; justify-content: center; gap: 12px; width: 100%; height: 148px; margin-bottom: 8px; border-radius: 10px; background: #fff; box-shadow: 0 0 0 1px rgba(15, 15, 15, 0.06); font-size: 14px; }
+      .f-folder { padding: 6px 10px; border-radius: 6px; background: var(--paper); font-weight: 600; }
+      .f-arrow { width: 28px; height: 1.5px; background: var(--faint); position: relative; }
+      .f-arrow::after { content: ''; position: absolute; right: 0; top: -3.5px; width: 7px; height: 7px; border: solid var(--faint); border-width: 1.5px 1.5px 0 0; transform: rotate(45deg); }
+      .f-app { position: relative; width: 72px; height: 72px; transition: transform 300ms var(--ease); }
+      .card:hover .f-app { transform: translateY(-4px); }
+      .f-app svg { width: 100%; height: 100%; border-radius: 16px; box-shadow: 0 6px 16px rgba(15, 15, 15, 0.18); }
+      .f-app em { position: absolute; top: -8px; right: -8px; min-width: 26px; height: 26px; padding: 0 7px; border-radius: 13px; background: #e5392e; color: #fff; font: 700 14px/26px var(--font); text-align: center; box-shadow: 0 0 0 2px #fff; }
+      .f-rows { flex-direction: column; align-items: stretch; gap: 0; padding: 0 20px; }
+      .f-rows span { display: flex; align-items: center; justify-content: space-between; height: 38px; border-bottom: 1px solid var(--line); }
+      .f-rows span:last-child { border: 0; }
+      .f-rows small { font-size: 13px; color: var(--soft); }
+      .install-note { min-height: 1.5em; margin-top: 16px; font-size: 14px; color: var(--soft); }
+
+      .foot { display: flex; justify-content: space-between; flex-wrap: wrap; gap: 12px 24px; margin-top: clamp(80px, 12vh, 140px); padding-block: 32px 48px; border-top: 1px solid var(--line); font-size: 14px; color: var(--soft); }
+      .foot nav { display: flex; gap: 20px; flex-wrap: wrap; }
+      .foot a:hover { color: var(--ink); text-decoration: underline; text-underline-offset: 3px; }
+
+      @media (max-width: 900px) {
+        .nav { height: 64px; grid-template-columns: auto 1fr auto; gap: 16px; }
+        .logo { order: -1; width: 36px; height: 36px; }
+        .nav-l { justify-content: flex-end; font-size: 15px; }
+        .nav-l a:nth-child(3) { display: none; }
+        .cards, .cards.two { grid-template-columns: minmax(0, 1fr); }
+        .win-body { grid-template-columns: minmax(0, 1fr); min-height: 0; }
+        .m-side { display: none; }
+        .m-main { padding-bottom: 8px; }
+        .m-row { grid-template-columns: minmax(0, 1fr) 96px; }
+        .m-row > :nth-child(n + 3) { display: none; }
+      }
+      @media (max-width: 520px) {
+        .nav-l a:nth-child(1) { display: none; }
+        .cta .pill { width: 100%; }
+        .m-btn { width: 100%; justify-content: center; }
+        .foot nav a { padding-block: 10px; }
+      }
+      @media (prefers-reduced-motion: reduce) {
+        .hero > *, .stage { animation: none !important; }
+        .pill, .card, .logo, .f-app, .nav-l a { transition: none; }
+        html { scroll-behavior: auto; }
+      }
+    </style>
+  </body>
+</html>

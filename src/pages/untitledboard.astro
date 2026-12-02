@@ -1,0 +1,880 @@
+---
+// Untitledboard: the Vanguard team's shared board (links, boards, packages).
+// Works offline in localStorage. With the team key, it syncs through the Worker's POST /api/board (worker/index.js, KV).
+// Share links still carry a copy of one board (deflate + base64url in the hash) for people outside the team.
+---
+<!doctype html>
+<html lang="ko">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="robots" content="noindex, nofollow" />
+    <meta name="color-scheme" content="light dark" />
+    <title>Untitledboard</title>
+    <meta name="description" content="G.gear service Vanguard 팀이 링크, 보드, 패키지를 올려 두고 함께 보는 공간." />
+    <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🧭</text></svg>" />
+    <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin />
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/pretendard@1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css" />
+  </head>
+  <body>
+    <div class="app" id="app">
+      <aside class="side" id="side" aria-label="워크스페이스">
+        <div class="ws">
+          <span class="ws-mark" aria-hidden="true">V</span>
+          <span class="ws-name"><b>Vanguard</b><small>G.gear service</small></span>
+        </div>
+        <label class="search">
+          <svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="7" cy="7" r="4.5" /><path d="m10.5 10.5 3 3" /></svg>
+          <span class="sr">검색</span>
+          <input id="q" type="search" placeholder="검색" autocomplete="off" />
+          <kbd>⌘K</kbd>
+        </label>
+        <p class="side-h">보드</p>
+        <nav id="tree" class="tree" aria-label="보드 목록"></nav>
+        <button type="button" class="side-btn" id="new-root"><span aria-hidden="true">＋</span> 새 보드</button>
+        <div class="side-foot">
+          <div class="sync" id="sync" data-state="off">
+            <span class="dot" aria-hidden="true"></span>
+            <span id="sync-text">이 브라우저에만 저장돼요</span>
+            <button type="button" class="link-btn" id="sync-btn">팀 보드에 연결</button>
+          </div>
+          <div class="side-row">
+            <button type="button" class="side-btn" id="export" title="워크스페이스 전체를 .json 파일로 저장해요">내보내기</button>
+            <label class="side-btn" title="내보낸 .json 파일을 불러와요">가져오기<input type="file" id="import" accept=".json,application/json" hidden /></label>
+          </div>
+        </div>
+      </aside>
+      <div class="scrim" id="scrim" aria-hidden="true"></div>
+
+      <main class="main" id="main">
+        <header class="top">
+          <button type="button" class="icon-btn menu" id="menu" aria-label="사이드바 열기" aria-expanded="false" aria-controls="side">
+            <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2.5 4h11M2.5 8h11M2.5 12h11" /></svg>
+          </button>
+          <nav class="crumbs" id="crumbs" aria-label="현재 위치"></nav>
+          <div class="top-act">
+            <button type="button" class="ghost" id="share">공유</button>
+            <button type="button" class="icon-btn" id="del-board" aria-label="이 보드 삭제">
+              <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 4.5h10M6.5 4.5V3h3v1.5M4.5 4.5l.6 8.5h5.8l.6-8.5" /></svg>
+            </button>
+          </div>
+        </header>
+
+        <article class="doc">
+          <div class="icon-wrap">
+            <button type="button" class="doc-icon" id="icon" aria-label="아이콘 바꾸기" aria-haspopup="true"></button>
+            <div class="pop" id="icons" hidden></div>
+          </div>
+          <h1 id="title" class="doc-title" contenteditable="plaintext-only" spellcheck="false" data-ph="Untitled"></h1>
+          <p id="desc" class="doc-desc" contenteditable="plaintext-only" data-ph="설명 추가"></p>
+
+          <div class="bar">
+            <div class="tabs" role="group" aria-label="보기">
+              <button type="button" data-view="gallery">
+                <svg viewBox="0 0 16 16" aria-hidden="true"><rect x="2" y="2.5" width="5" height="5" rx="1" /><rect x="9" y="2.5" width="5" height="5" rx="1" /><rect x="2" y="9.5" width="5" height="5" rx="1" /><rect x="9" y="9.5" width="5" height="5" rx="1" /></svg>갤러리
+              </button>
+              <button type="button" data-view="table">
+                <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2 3.5h12M2 8h12M2 12.5h12" /></svg>표
+              </button>
+            </div>
+            <div class="chips" role="group" aria-label="형태로 거르기">
+              <button type="button" data-filter="all">전체</button>
+              <button type="button" data-filter="link">링크</button>
+              <button type="button" data-filter="board">보드</button>
+              <button type="button" data-filter="package">패키지</button>
+            </div>
+            <button type="button" class="primary" id="add">새로 올리기</button>
+          </div>
+          <div id="view" class="view"></div>
+        </article>
+      </main>
+
+      <aside class="peek" id="peek" aria-labelledby="peek-h" inert>
+        <form id="form" novalidate>
+          <header class="peek-top">
+            <h2 id="peek-h">새로 올리기</h2>
+            <button type="button" class="icon-btn" id="peek-close" aria-label="닫기">
+              <svg viewBox="0 0 16 16" aria-hidden="true"><path d="m4 4 8 8M12 4l-8 8" /></svg>
+            </button>
+          </header>
+          <fieldset class="seg" id="kind">
+            <legend class="sr">형태</legend>
+            <label><input type="radio" name="kind" value="link" checked /><span>🔗 링크</span></label>
+            <label><input type="radio" name="kind" value="board" /><span>🗂️ 보드</span></label>
+            <label><input type="radio" name="kind" value="package" /><span>📦 패키지</span></label>
+          </fieldset>
+          <label class="peek-title">
+            <span class="sr">이름</span>
+            <input name="title" autocomplete="off" placeholder="Untitled" />
+            <small class="err" id="title-err"></small>
+          </label>
+          <div class="props">
+            <label class="field" data-for="link package">
+              <span id="url-label">주소</span>
+              <span class="field-in"><input name="url" type="url" inputmode="url" placeholder="https://" autocomplete="off" /><small class="err" id="url-err"></small></span>
+            </label>
+            <label class="field">
+              <span>분류</span>
+              <select name="cat"></select>
+            </label>
+            <label class="field" data-for="package">
+              <span>버전</span>
+              <input name="ver" placeholder="1.0.0" autocomplete="off" />
+            </label>
+            <label class="field" data-for="package">
+              <span>들어 있는 파일</span>
+              <textarea name="files" rows="4" placeholder="한 줄에 하나씩"></textarea>
+            </label>
+            <label class="field">
+              <span>올린 사람</span>
+              <input name="by" autocomplete="name" placeholder="이름" />
+            </label>
+            <label class="field">
+              <span>메모</span>
+              <textarea name="note" rows="4" placeholder="무엇을 비교했는지, 어디에 쓰는지"></textarea>
+            </label>
+          </div>
+          <footer class="peek-foot">
+            <button type="submit" class="primary" id="save">올리기</button>
+            <a class="ghost" id="open" hidden>열기</a>
+            <button type="button" class="ghost danger" id="del" hidden>삭제</button>
+          </footer>
+        </form>
+      </aside>
+
+      <dialog class="connect" id="connect" aria-labelledby="connect-h">
+        <form id="connect-form" novalidate>
+          <h2 id="connect-h">팀 보드에 연결</h2>
+          <p>Vanguard 팀 키를 넣으면 모두가 같은 보드를 보고 함께 고쳐요. 키는 팀 리더에게 받으세요.</p>
+          <label class="field-stack">
+            <span>팀 키</span>
+            <input name="key" type="password" autocomplete="current-password" required />
+            <small class="err" id="connect-err"></small>
+          </label>
+          <p class="connect-sub">지금 이 브라우저에 있는 보드도 팀 보드에 함께 올라가요.</p>
+          <div class="connect-act">
+            <button type="button" class="ghost" id="connect-cancel">취소</button>
+            <button type="submit" class="primary" id="connect-go">연결하기</button>
+          </div>
+        </form>
+      </dialog>
+
+      <div class="toast" id="toast" role="status" aria-live="polite"></div>
+    </div>
+
+    <script is:inline type="module">
+      const $ = (s) => document.querySelector(s);
+      const KEY = 'untitledboard.v1';
+      const KINDS = {
+        link: { label: '링크', icon: '🔗', tag: 'blue', open: '링크 열기' },
+        board: { label: '보드', icon: '🗂️', tag: 'green', open: '보드 열기' },
+        package: { label: '패키지', icon: '📦', tag: 'orange', open: '패키지 받기' },
+      };
+      const CATS = {
+        compare: { label: '컴페어', tag: 'yellow' },
+        folder: { label: '폴더', tag: 'brown' },
+        project: { label: '프로젝트', tag: 'pink' },
+        etc: { label: '기타', tag: 'gray' },
+      };
+      const ICONS = '🧭 📄 🗂️ 📌 🧪 🎯 🛠️ 📐 🧩 🚀 📊 🗺️ 💡 🔬 🧱 📝 ⚙️ 🎨 🧷 📦'.split(' ');
+      const day = new Intl.DateTimeFormat('ko', { month: 'short', day: 'numeric' });
+
+      const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
+      const uid = () => Math.random().toString(36).slice(2, 10);
+      const str = (v, n) => (typeof v === 'string' ? v.slice(0, n) : '');
+      // Trust boundary: shared links and imported files come from other people, so only http(s) URLs survive.
+      const safeUrl = (u) => { try { const x = new URL(u); return /^https?:$/.test(x.protocol) ? x.href : ''; } catch { return ''; } };
+      const host = (u) => { try { return new URL(u).hostname.replace(/^www\./, ''); } catch { return ''; } };
+      const josa = (w, withFinal, without) => { const c = (w || '').charCodeAt(w.length - 1); return c >= 0xac00 && c <= 0xd7a3 && (c - 0xac00) % 28 ? withFinal : without; };
+      const hashStr = (s) => { let h = 5381; for (let i = 0; i < s.length; i++) h = (h * 33) ^ s.charCodeAt(i); return (h >>> 0).toString(36); };
+
+      // ---- state ----
+      let S = (() => { try { const s = JSON.parse(localStorage.getItem(KEY)); if (s && s.entries) return s; } catch {} return { entries: {}, me: '', view: 'gallery' }; })();
+      const all = () => Object.values(S.entries);
+      let syncT;
+      const save = (push = true) => {
+        try { localStorage.setItem(KEY, JSON.stringify(S)); } catch { toast('저장하지 못했어요. 브라우저 저장 공간이 가득 찼을 수 있어요. 워크스페이스를 내보내 두세요.'); }
+        if (push && S.key) { clearTimeout(syncT); syncT = setTimeout(backgroundSync, 1200); }
+      };
+      const kids = (id) => all().filter((e) => e.parent === id).sort((a, b) => b.at - a.at);
+      const subtree = (id, seen = new Set()) => (seen.has(id) ? [] : (seen.add(id), [id, ...kids(id).flatMap((k) => subtree(k.id, seen))]));
+      const roots = () => all().filter((e) => e.kind === 'board' && !e.parent).sort((a, b) => a.at - b.at);
+      function chain(id) { const c = [], seen = new Set(); let e = S.entries[id]; while (e && !seen.has(e.id)) { seen.add(e.id); c.unshift(e); e = S.entries[e.parent]; } return c; }
+      // Every browser starts with the same root id, so first syncs meet on one board. `pristine` = never edited here,
+      // so it is never pushed and can't overwrite the team's copy; editing its title, text or icon clears it.
+      function ensureRoot() {
+        if (roots().length) return;
+        S.entries.vanguard = { id: 'vanguard', kind: 'board', parent: null, title: 'Vanguard', icon: '🧭', note: 'Vanguard 팀이 함께 보는 보드', cat: 'etc', at: 0, pristine: true };
+        save(false);
+      }
+      function clean(r) {
+        if (!r || !KINDS[r.kind]) return null;
+        return { kind: r.kind, title: str(r.title, 200), url: safeUrl(r.url), cat: CATS[r.cat] ? r.cat : 'etc', note: str(r.note, 4000), by: str(r.by, 60), at: Number.isFinite(r.at) ? r.at : Date.now(), icon: str(r.icon, 8), ver: str(r.ver, 40), files: str(r.files, 4000) };
+      }
+      // Copy foreign entries in under fresh ids; anything whose parent isn't in the payload becomes a top-level board.
+      function adopt(list, origin) {
+        if (!Array.isArray(list)) throw new Error('bad payload');
+        const ids = new Set(list.map((e) => e && e.id)), map = {}, top = [];
+        list.forEach((e) => e && (map[e.id] = uid()));
+        for (const raw of list) {
+          const e = clean(raw);
+          if (!e) continue;
+          e.id = map[raw.id];
+          e.parent = ids.has(raw.parent) ? map[raw.parent] : null;
+          if (!e.parent) { if (e.kind !== 'board') continue; top.push(e.id); if (origin) e.origin = origin; }
+          S.entries[e.id] = e;
+        }
+        save();
+        return top;
+      }
+
+      // ---- share links: the board's subtree, deflated, in the hash ----
+      const b64 = (u8) => { let s = ''; u8.forEach((b) => (s += String.fromCharCode(b))); return btoa(s).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, ''); };
+      async function pack(obj) {
+        const stream = new Blob([JSON.stringify(obj)]).stream().pipeThrough(new CompressionStream('deflate-raw'));
+        return b64(new Uint8Array(await new Response(stream).arrayBuffer()));
+      }
+      async function unpack(code) {
+        const bin = atob(code.replace(/-/g, '+').replace(/_/g, '/'));
+        const stream = new Blob([Uint8Array.from(bin, (c) => c.charCodeAt(0))]).stream().pipeThrough(new DecompressionStream('deflate-raw'));
+        return JSON.parse(await new Response(stream).text());
+      }
+      async function receive(code) {
+        const origin = 'share:' + hashStr(code);
+        const had = all().find((e) => e.origin === origin);
+        if (had) { location.replace('#/' + had.id); return toast('이미 추가한 보드예요'); }
+        try {
+          const [top] = adopt((await unpack(code)).entries, origin);
+          if (!top) throw new Error('empty');
+          location.replace('#/' + top);
+          toast('공유받은 보드를 추가했어요');
+        } catch {
+          location.replace('#/');
+          toast('공유 링크를 열지 못했어요. 링크가 잘렸을 수 있으니 보낸 사람에게 다시 받아 주세요.');
+        }
+      }
+
+      // ---- routing ----
+      let cur = '', filter = 'all', q = '';
+      const app = $('#app'), peek = $('#peek'), form = $('#form'), F = (n) => form.elements[n];
+      function route() {
+        const h = location.hash.slice(1);
+        if (h.startsWith('share=')) return receive(h.slice(6));
+        ensureRoot();
+        const e = S.entries[h.replace(/^\//, '')];
+        cur = e && e.kind === 'board' ? e.id : roots()[0].id;
+        if (!e || e.kind !== 'board') history.replaceState(null, '', '#/' + cur);
+        closePeek();
+        setNav(false);
+        render();
+        window.scrollTo(0, 0);
+      }
+
+      // ---- render ----
+      function render() { renderTree(); renderCrumbs(); renderDoc(); renderView(); }
+      function renderTree() {
+        const out = [], seen = new Set();
+        const walk = (e, d) => {
+          if (seen.has(e.id)) return;
+          seen.add(e.id);
+          out.push(`<a class="tree-item" href="#/${e.id}" style="--d:${d}"${e.id === cur ? ' aria-current="page"' : ''}><span class="ti" aria-hidden="true">${esc(e.icon || '📄')}</span><span class="tt">${esc(e.title || 'Untitled')}</span></a>`);
+          kids(e.id).filter((k) => k.kind === 'board').reverse().forEach((k) => walk(k, d + 1));
+        };
+        roots().forEach((e) => walk(e, 0));
+        $('#tree').innerHTML = out.join('');
+      }
+      function renderCrumbs() {
+        const c = chain(cur);
+        $('#crumbs').innerHTML = c.map((e, i) => {
+          const label = `<span aria-hidden="true">${esc(e.icon || '📄')}</span> ${esc(e.title || 'Untitled')}`;
+          return i < c.length - 1 ? `<a href="#/${e.id}">${label}</a><span class="sep" aria-hidden="true">/</span>` : `<span aria-current="page">${label}</span>`;
+        }).join('');
+        const b = S.entries[cur];
+        document.title = (b.title || 'Untitled') + ' · Untitledboard';
+      }
+      function renderDoc() {
+        const b = S.entries[cur];
+        $('#icon').textContent = b.icon || '📄';
+        if (document.activeElement !== $('#title')) $('#title').textContent = b.title || '';
+        if (document.activeElement !== $('#desc')) $('#desc').textContent = b.note || '';
+        document.querySelectorAll('[data-view]').forEach((t) => t.setAttribute('aria-pressed', t.dataset.view === S.view));
+        document.querySelectorAll('[data-filter]').forEach((t) => t.setAttribute('aria-pressed', t.dataset.filter === filter));
+      }
+      const tag = (t) => `<span class="tag t-${t.tag}">${esc(t.label)}</span>`;
+      const hrefOf = (e) => (e.kind === 'board' ? '#/' + e.id : e.url);
+      const hit = (e, cls, inner) => {
+        const href = hrefOf(e);
+        if (!href) return `<button type="button" class="${cls}" data-peek="${e.id}">${inner}</button>`;
+        const ext = e.kind === 'board' ? '' : ' target="_blank" rel="noopener noreferrer"';
+        return `<a class="${cls}" href="${esc(href)}"${ext}>${inner}</a>`;
+      };
+      const icon = (e) => (e.kind === 'board' ? e.icon || '📄' : KINDS[e.kind].icon);
+      const lines = (s) => (s || '').split('\n').filter((l) => l.trim()).length;
+      function cover(e) {
+        if (e.kind === 'link') return `<span class="cover-host">${esc(host(e.url) || '주소 없음')}</span>`;
+        if (e.kind === 'board') return `<span class="cover-icon" aria-hidden="true">${esc(icon(e))}</span><span class="cover-sub">항목 ${kids(e.id).length}개</span>`;
+        const n = lines(e.files);
+        return `<span class="cover-icon" aria-hidden="true">📦</span><span class="cover-sub">${esc([e.ver && 'v' + e.ver, n && `파일 ${n}개`].filter(Boolean).join(' · ') || '패키지')}</span>`;
+      }
+      function card(e) {
+        const title = esc(e.title || 'Untitled');
+        return `<article class="card">
+          <div class="cover k-${e.kind}">${cover(e)}</div>
+          <div class="card-body">
+            ${hit(e, 'hit', `<span class="card-icon" aria-hidden="true">${esc(icon(e))}</span>${title}`)}
+            ${e.note ? `<p class="card-note">${esc(e.note)}</p>` : ''}
+            <div class="card-meta">${tag(KINDS[e.kind])}${tag(CATS[e.cat] || CATS.etc)}<span class="by">${esc(e.by || '')}</span></div>
+          </div>
+          <button type="button" class="more" data-peek="${e.id}" aria-label="${title} 편집"><svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="3.5" cy="8" r="1.2"/><circle cx="8" cy="8" r="1.2"/><circle cx="12.5" cy="8" r="1.2"/></svg></button>
+        </article>`;
+      }
+      function row(e) {
+        return `<tr>
+          <td class="name">${hit(e, 'row-hit', `<span aria-hidden="true">${esc(icon(e))}</span> ${esc(e.title || 'Untitled')}`)}</td>
+          <td>${tag(KINDS[e.kind])}</td><td>${tag(CATS[e.cat] || CATS.etc)}</td>
+          <td class="muted">${esc(e.by || '')}</td><td class="muted">${day.format(e.at)}</td>
+          <td class="end"><button type="button" class="more" data-peek="${e.id}" aria-label="${esc(e.title || 'Untitled')} 편집"><svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="3.5" cy="8" r="1.2"/><circle cx="8" cy="8" r="1.2"/><circle cx="12.5" cy="8" r="1.2"/></svg></button></td>
+        </tr>`;
+      }
+      function list() {
+        const needle = q.trim().toLowerCase();
+        let xs = needle ? all().filter((e) => e.id !== cur && [e.title, e.note, e.url, e.by, e.files, e.ver].join(' ').toLowerCase().includes(needle)).sort((a, b) => b.at - a.at) : kids(cur);
+        return filter === 'all' ? xs : xs.filter((e) => e.kind === filter);
+      }
+      function empty() {
+        if (q.trim()) return `<div class="empty"><p class="empty-h">‘${esc(q.trim())}’${josa(q.trim(), '과', '와')} 맞는 항목이 없어요</p><p>다른 단어로 찾아보세요.</p></div>`;
+        const what = filter === 'all' ? '올린 게' : `올린 ${KINDS[filter].label}가`;
+        return `<div class="empty"><p class="empty-h">아직 ${what} 없어요</p><p>링크, 보드, 패키지를 올려 팀과 함께 보세요. 주소를 복사해 이 화면에 붙여넣어도 바로 올라가요.</p><button type="button" class="primary" data-add>새로 올리기</button></div>`;
+      }
+      function renderView() {
+        const xs = list();
+        const note = q.trim() ? `<p class="view-note">‘${esc(q.trim())}’ 검색 결과 ${xs.length}개</p>` : '';
+        if (!xs.length) return ($('#view').innerHTML = note + empty());
+        $('#view').innerHTML = note + (S.view === 'table'
+          ? `<div class="table-wrap"><table class="table"><thead><tr><th>이름</th><th>형태</th><th>분류</th><th>올린 사람</th><th>날짜</th><th class="end"><span class="sr">편집</span></th></tr></thead><tbody>${xs.map(row).join('')}</tbody></table></div>`
+          : `<div class="gallery">${xs.map(card).join('')}</div>`);
+      }
+
+      // ---- peek (side sheet) ----
+      let editing = null, opener = null;
+      F('cat').innerHTML = Object.entries(CATS).map(([k, v]) => `<option value="${k}">${v.label}</option>`).join('');
+      function syncKind() {
+        const kind = F('kind').value;
+        document.querySelectorAll('[data-for]').forEach((el) => (el.hidden = !el.dataset.for.split(' ').includes(kind)));
+        $('#url-label').textContent = kind === 'package' ? '받는 주소' : '주소';
+        F('note').placeholder = kind === 'board' ? '이 보드에 무엇을 모으는지' : '무엇을 비교했는지, 어디에 쓰는지';
+      }
+      function openPeek(id, kind = 'link') {
+        editing = id ? S.entries[id] : null;
+        if (id && !editing) return;
+        opener = document.activeElement;
+        form.reset();
+        $('#title-err').textContent = $('#url-err').textContent = '';
+        const e = editing || { kind, cat: 'etc', by: S.me };
+        F('kind').value = e.kind;
+        F('title').value = e.title || '';
+        F('url').value = e.url || '';
+        F('cat').value = e.cat || 'etc';
+        F('ver').value = e.ver || '';
+        F('files').value = e.files || '';
+        F('note').value = e.note || '';
+        F('by').value = e.by || S.me || '';
+        $('#kind').disabled = !!editing;
+        $('#peek-h').textContent = editing ? KINDS[e.kind].label : '새로 올리기';
+        $('#save').textContent = editing ? '저장' : '올리기';
+        $('#del').hidden = !editing;
+        const open = $('#open'), href = editing && hrefOf(editing);
+        open.hidden = !href;
+        if (href) {
+          open.href = href;
+          open.textContent = KINDS[e.kind].open;
+          if (e.kind === 'board') { open.removeAttribute('target'); open.removeAttribute('rel'); } else { open.target = '_blank'; open.rel = 'noopener noreferrer'; }
+        }
+        syncKind();
+        peek.inert = false;
+        peek.classList.add('open');
+        requestAnimationFrame(() => F('title').focus());
+      }
+      function closePeek() {
+        if (!peek.classList.contains('open')) return;
+        const had = peek.contains(document.activeElement);
+        peek.classList.remove('open');
+        peek.inert = true;
+        editing = null;
+        if (had && opener && document.contains(opener)) opener.focus();
+      }
+      form.addEventListener('change', (e) => e.target.name === 'kind' && syncKind());
+      form.addEventListener('submit', (ev) => {
+        ev.preventDefault();
+        const kind = editing ? editing.kind : F('kind').value;
+        const raw = F('url').value.trim();
+        const url = raw ? safeUrl(raw.includes('://') ? raw : 'https://' + raw) : '';
+        const title = F('title').value.trim() || (kind === 'link' ? host(url) : '');
+        $('#title-err').textContent = $('#url-err').textContent = '';
+        if (kind !== 'board' && raw && !url) { $('#url-err').textContent = 'https://로 시작하는 주소를 넣어 주세요.'; return F('url').focus(); }
+        if (kind === 'link' && !url) { $('#url-err').textContent = '올릴 링크의 주소를 넣어 주세요.'; return F('url').focus(); }
+        if (!title) { $('#title-err').textContent = '이름을 넣어 주세요.'; return F('title').focus(); }
+        const by = F('by').value.trim();
+        if (by) S.me = by;
+        const data = {
+          title, cat: F('cat').value, note: F('note').value.trim(), by,
+          url: kind === 'board' ? '' : url,
+          ver: kind === 'package' ? F('ver').value.trim() : '',
+          files: kind === 'package' ? F('files').value.trim() : '',
+        };
+        const was = editing && S.entries[editing.id]; // the entry may have been replaced by a sync while the sheet was open
+        if (was) Object.assign(was, data);
+        else { const id = uid(); S.entries[id] = { id, kind, parent: cur, at: Date.now(), icon: kind === 'board' ? '📄' : '', ...data }; }
+        save();
+        closePeek();
+        render();
+        toast(was ? '저장했어요' : `${KINDS[kind].label}를 올렸어요`);
+      });
+      function remove(id) {
+        const e = S.entries[id];
+        if (!e) return;
+        const gone = subtree(id).map((x) => S.entries[x]);
+        gone.forEach((x) => delete S.entries[x.id]);
+        save();
+        closePeek();
+        const back = S.entries[cur] ? cur : e.parent;
+        history.replaceState(null, '', '#/' + (back || ''));
+        route();
+        const name = e.title || 'Untitled';
+        toast(`‘${name}’${josa(name, '을', '를')} 삭제했어요`, '되돌리기', () => {
+          gone.forEach((x) => (S.entries[x.id] = x));
+          save();
+          render();
+        });
+      }
+      $('#del').onclick = () => editing && remove(editing.id);
+      $('#del-board').onclick = () => remove(cur);
+      $('#peek-close').onclick = closePeek;
+
+      // ---- doc header ----
+      const title = $('#title'), desc = $('#desc');
+      const board = () => { const b = S.entries[cur]; delete b.pristine; return b; };
+      title.addEventListener('input', () => { board().title = title.textContent.trim(); save(); renderTree(); renderCrumbs(); });
+      desc.addEventListener('input', () => { board().note = desc.textContent.trim(); save(); });
+      title.addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.isComposing) { e.preventDefault(); desc.focus(); } });
+      desc.addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.isComposing) { e.preventDefault(); desc.blur(); } });
+      const pop = $('#icons');
+      pop.innerHTML = ICONS.map((i) => `<button type="button" data-icon="${i}" aria-label="${i}">${i}</button>`).join('');
+      $('#icon').onclick = () => (pop.hidden = !pop.hidden);
+      pop.onclick = (e) => {
+        const b = e.target.closest('[data-icon]');
+        if (!b) return;
+        board().icon = b.dataset.icon;
+        save(); pop.hidden = true; render(); $('#icon').focus();
+      };
+
+      // ---- bar ----
+      document.querySelectorAll('[data-view]').forEach((b) => (b.onclick = () => { S.view = b.dataset.view; save(); renderDoc(); renderView(); }));
+      document.querySelectorAll('[data-filter]').forEach((b) => (b.onclick = () => { filter = b.dataset.filter; renderDoc(); renderView(); }));
+      $('#add').onclick = () => openPeek(null, filter === 'all' ? 'link' : filter);
+      $('#q').addEventListener('input', (e) => { q = e.target.value; renderView(); });
+
+      // ---- sidebar ----
+      const setNav = (on) => { app.classList.toggle('nav-open', on); $('#menu').setAttribute('aria-expanded', on); };
+      $('#menu').onclick = () => setNav(!app.classList.contains('nav-open'));
+      $('#scrim').onclick = () => setNav(false);
+      $('#new-root').onclick = () => {
+        const id = uid();
+        S.entries[id] = { id, kind: 'board', parent: null, title: '', icon: '📄', note: '', cat: 'etc', at: Date.now(), by: S.me || '' };
+        save();
+        history.pushState(null, '', '#/' + id);
+        route();
+        title.focus();
+      };
+      $('#share').onclick = async () => {
+        const url = location.origin + location.pathname + '#share=' + (await pack({ v: 1, entries: subtree(cur).map((id) => S.entries[id]) }));
+        try { await navigator.clipboard.writeText(url); toast('공유 링크를 복사했어요. 링크를 연 사람에게 이 보드의 사본이 생겨요.'); }
+        catch { prompt('이 링크를 복사해 보내세요', url); }
+      };
+      $('#export').onclick = () => {
+        const a = document.createElement('a');
+        a.href = URL.createObjectURL(new Blob([JSON.stringify({ v: 1, app: 'untitledboard', entries: all() }, null, 2)], { type: 'application/json' }));
+        a.download = `untitledboard-${new Date().toISOString().slice(0, 10)}.json`;
+        a.click();
+        URL.revokeObjectURL(a.href);
+      };
+      $('#import').onchange = async (e) => {
+        const file = e.target.files[0];
+        e.target.value = '';
+        if (!file) return;
+        try {
+          const top = adopt(JSON.parse(await file.text()).entries);
+          if (!top.length) throw new Error('empty');
+          location.hash = '#/' + top[0];
+          toast(`보드 ${top.length}개를 가져왔어요`);
+        } catch { toast('가져오지 못했어요. Untitledboard에서 내보낸 .json 파일인지 확인해 주세요.'); }
+      };
+
+      // ---- global ----
+      document.addEventListener('click', (e) => {
+        const p = e.target.closest('[data-peek]');
+        if (p) openPeek(p.dataset.peek);
+        if (e.target.closest('[data-add]')) $('#add').click();
+      });
+      document.addEventListener('pointerdown', (e) => {
+        if (peek.classList.contains('open') && !peek.contains(e.target) && !e.target.closest('[data-peek], [data-add], #add, .toast')) closePeek();
+        if (!pop.hidden && !e.target.closest('#icons, #icon')) pop.hidden = true;
+      });
+      document.addEventListener('keydown', (e) => {
+        if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); setNav(true); $('#q').focus(); }
+        if (e.key !== 'Escape') return;
+        if (!pop.hidden) { pop.hidden = true; $('#icon').focus(); }
+        else if (peek.classList.contains('open')) closePeek();
+        else setNav(false);
+      });
+      // Paste a URL anywhere on the board (outside a field) to post it as a link.
+      document.addEventListener('paste', (e) => {
+        if (e.target.closest?.('input, textarea, select, [contenteditable]')) return;
+        const text = e.clipboardData.getData('text').trim();
+        const url = /\s/.test(text) ? '' : safeUrl(text);
+        if (!url) return;
+        e.preventDefault();
+        const id = uid();
+        S.entries[id] = { id, kind: 'link', parent: cur, at: Date.now(), title: host(url), url, cat: 'etc', note: '', by: S.me || '' };
+        save();
+        render();
+        toast('링크를 올렸어요', '편집', () => openPeek(id));
+      });
+      let tt;
+      function toast(msg, label, fn) {
+        const t = $('#toast');
+        t.innerHTML = `<span>${esc(msg)}</span>` + (label ? `<button type="button">${esc(label)}</button>` : '');
+        if (label) t.querySelector('button').onclick = () => { t.classList.remove('show'); fn(); };
+        t.classList.add('show');
+        clearTimeout(tt);
+        tt = setTimeout(() => t.classList.remove('show'), label ? 6000 : 3200);
+      }
+
+      // ---- team sync: push what changed since the last sync, take the server's copy of everything else ----
+      let syncing = false;
+      function setSync(state) {
+        $('#sync').dataset.state = state;
+        $('#sync-text').textContent = { off: '이 브라우저에만 저장돼요', ok: '팀과 동기화됨', offline: '연결이 끊겨 이 브라우저에 저장해 뒀어요' }[state];
+        $('#sync-btn').textContent = state === 'off' ? '팀 보드에 연결' : '연결 끊기';
+      }
+      async function sync() {
+        if (!S.key || syncing) return 'off';
+        syncing = true;
+        const base = S.base || (S.base = {}), now = Date.now(), patch = [], snap = {};
+        for (const e of all()) if (!e.pristine && base[e.id] !== JSON.stringify(e)) { e.up = now; patch.push(e); }
+        for (const id in base) if (!S.entries[id]) patch.push({ id, del: true, up: now });
+        for (const e of all()) snap[e.id] = JSON.stringify(e);
+        try {
+          const r = await fetch('/api/board', { method: 'POST', headers: { 'content-type': 'application/json', 'x-board-key': S.key }, body: JSON.stringify({ entries: patch }) });
+          if (r.status === 401) return 'bad-key';
+          if (r.status === 503) return 'unset';
+          if (!r.ok) throw new Error(String(r.status));
+          const server = {};
+          (await r.json()).entries.forEach((e) => (server[e.id] = e));
+          let changed = false;
+          for (const id of new Set([...Object.keys(server), ...Object.keys(snap), ...Object.keys(base)])) {
+            const local = S.entries[id];
+            if ((local && JSON.stringify(local)) !== (snap[id] || undefined)) continue; // edited while in flight: next sync
+            if (local && local.pristine && !server[id]) continue;
+            if (server[id]) {
+              const s = JSON.stringify(server[id]);
+              if (!local || JSON.stringify(local) !== s) changed = true;
+              S.entries[id] = server[id];
+              base[id] = s;
+            } else { if (local) changed = true; delete S.entries[id]; delete base[id]; }
+          }
+          save(false);
+          setSync('ok');
+          if (changed) {
+            if (S.entries[cur] && S.entries[cur].kind === 'board') render(); else route();
+          }
+          return 'ok';
+        } catch {
+          setSync('offline');
+          return 'offline';
+        } finally { syncing = false; }
+      }
+      const connect = $('#connect'), cform = $('#connect-form');
+      $('#sync-btn').onclick = () => {
+        if (!S.key) { cform.reset(); $('#connect-err').textContent = ''; return connect.showModal(); }
+        S.key = ''; save(false); setSync('off');
+        toast('팀 보드와 연결을 끊었어요. 지금 보이는 보드는 이 브라우저에 남아 있어요.');
+      };
+      $('#connect-cancel').onclick = () => connect.close();
+      cform.addEventListener('submit', async (ev) => {
+        ev.preventDefault();
+        const key = cform.elements.key.value.trim();
+        if (!key) { $('#connect-err').textContent = '팀 키를 넣어 주세요.'; return; }
+        $('#connect-go').disabled = true;
+        S.key = key;
+        const st = await sync();
+        $('#connect-go').disabled = false;
+        if (st === 'ok') { connect.close(); return toast('팀 보드에 연결했어요'); }
+        S.key = ''; save(false); setSync('off');
+        $('#connect-err').textContent = {
+          'bad-key': '키가 맞지 않아요. 팀 리더에게 다시 확인해 주세요.',
+          unset: '팀 동기화가 아직 켜져 있지 않아요. 관리자에게 BOARD_KEY 설정을 부탁해 주세요.',
+        }[st] || '서버에 닿지 못했어요. 잠시 뒤 다시 시도해 주세요.';
+      });
+      async function backgroundSync() {
+        const st = await sync();
+        if (st === 'bad-key' || st === 'unset') { S.key = ''; save(false); setSync('off'); toast('팀 키가 바뀌었어요. 새 키로 다시 연결해 주세요.'); }
+      }
+      setInterval(() => document.visibilityState === 'visible' && backgroundSync(), 20000);
+      document.addEventListener('visibilitychange', () => document.visibilityState === 'visible' && backgroundSync());
+
+      addEventListener('hashchange', route);
+      route();
+      if (S.key) { setSync('ok'); backgroundSync(); }
+    </script>
+
+    <style is:global>
+      :root {
+        color-scheme: light dark;
+        --bg: #fff; --side: #f7f7f5; --ink: #37352f;
+        --soft: rgba(55, 53, 47, 0.65); --faint: rgba(55, 53, 47, 0.38);
+        --line: rgba(55, 53, 47, 0.09); --hover: rgba(55, 53, 47, 0.06); --press: rgba(55, 53, 47, 0.1);
+        --blue: #2383e2; --blue-h: #0f6fc6; --red: #e03e3e;
+        --card: rgba(15, 15, 15, 0.06) 0 0 0 1px, rgba(15, 15, 15, 0.04) 0 2px 4px;
+        --float: rgba(15, 15, 15, 0.05) 0 0 0 1px, rgba(15, 15, 15, 0.1) 0 3px 6px, rgba(15, 15, 15, 0.2) 0 9px 24px;
+        --tag-ink: #32302c;
+        --t-gray: #e3e2e0; --t-brown: #eee0da; --t-orange: #fadec9; --t-yellow: #fdecc8;
+        --t-green: #dbeddb; --t-blue: #d3e5ef; --t-pink: #f5e0e9;
+        --font: 'Pretendard Variable', Pretendard, ui-sans-serif, -apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, sans-serif;
+        --ease: cubic-bezier(0.32, 0.72, 0, 1); /* iOS sheet curve */
+      }
+      @media (prefers-color-scheme: dark) {
+        :root {
+          --bg: #191919; --side: #202020; --ink: rgba(255, 255, 255, 0.86);
+          --soft: rgba(255, 255, 255, 0.5); --faint: rgba(255, 255, 255, 0.3);
+          --line: rgba(255, 255, 255, 0.09); --hover: rgba(255, 255, 255, 0.055); --press: rgba(255, 255, 255, 0.1);
+          --card: rgba(255, 255, 255, 0.07) 0 0 0 1px, rgba(0, 0, 0, 0.2) 0 2px 4px;
+          --float: rgba(255, 255, 255, 0.08) 0 0 0 1px, rgba(0, 0, 0, 0.35) 0 9px 24px;
+          --tag-ink: rgba(255, 255, 255, 0.86);
+          --t-gray: #373737; --t-brown: #4a3228; --t-orange: #5c3b23; --t-yellow: #564328;
+          --t-green: #243d30; --t-blue: #143a4e; --t-pink: #4e2c3c;
+        }
+      }
+      *, *::before, *::after { box-sizing: border-box; }
+      html { -webkit-text-size-adjust: 100%; }
+      body { margin: 0; background: var(--bg); color: var(--ink); font: 400 15px/1.5 var(--font); -webkit-font-smoothing: antialiased; word-break: keep-all; }
+      button, input, select, textarea { font: inherit; color: inherit; }
+      button { cursor: pointer; }
+      a { color: inherit; text-decoration: none; }
+      svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.4; stroke-linecap: round; stroke-linejoin: round; flex: none; }
+      .more svg { fill: currentColor; stroke: none; }
+      [hidden] { display: none !important; }
+      .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+      :focus-visible { outline: 2px solid var(--blue); outline-offset: 1px; border-radius: 4px; }
+
+      /* ---- buttons: instant feedback on press ---- */
+      .primary, .ghost, .icon-btn, .side-btn, .tabs button, .chips button, .seg span, .more {
+        transition: background-color 120ms ease, transform 120ms ease, opacity 120ms ease;
+      }
+      .primary:active, .ghost:active, .icon-btn:active, .side-btn:active, .tabs button:active, .chips button:active, .more:active { transform: scale(0.97); }
+      .primary { display: inline-flex; align-items: center; justify-content: center; height: 32px; padding: 0 12px; border: 0; border-radius: 6px; background: var(--blue); color: #fff; font-size: 14px; font-weight: 500; white-space: nowrap; }
+      .primary:hover { background: var(--blue-h); }
+      .ghost { display: inline-flex; align-items: center; height: 30px; padding: 0 10px; border: 0; border-radius: 6px; background: transparent; font-size: 14px; color: var(--ink); white-space: nowrap; }
+      .ghost:hover, .icon-btn:hover { background: var(--hover); }
+      .danger { color: var(--red); }
+      .icon-btn { display: inline-grid; place-items: center; width: 30px; height: 30px; border: 0; border-radius: 6px; background: transparent; color: var(--soft); }
+
+      /* ---- layout ---- */
+      .app { display: grid; grid-template-columns: 248px minmax(0, 1fr); min-height: 100svh; }
+      .side { position: sticky; top: 0; height: 100svh; display: flex; flex-direction: column; gap: 2px; padding: 10px 8px; background: var(--side); border-right: 1px solid var(--line); overflow-y: auto; font-size: 14px; }
+      .ws { display: flex; align-items: center; gap: 10px; padding: 6px 8px 10px; }
+      .ws-mark { display: grid; place-items: center; width: 24px; height: 24px; border-radius: 6px; background: var(--ink); color: var(--bg); font-size: 13px; font-weight: 700; }
+      .ws-name { display: grid; line-height: 1.25; }
+      .ws-name b { font-weight: 600; }
+      .ws-name small { color: var(--soft); font-size: 12px; }
+      .search { display: flex; align-items: center; gap: 8px; height: 30px; padding: 0 8px; border-radius: 6px; color: var(--soft); }
+      .search:hover, .search:focus-within { background: var(--hover); }
+      .search input { flex: 1; min-width: 0; border: 0; background: transparent; outline: 0; color: var(--ink); }
+      .search input::placeholder { color: var(--soft); }
+      .search kbd { font: 500 11px var(--font); color: var(--faint); }
+      .side-h { margin: 14px 8px 4px; font-size: 12px; font-weight: 500; color: var(--soft); }
+      .tree { display: grid; gap: 1px; }
+      .tree-item { display: flex; align-items: center; gap: 8px; height: 30px; padding: 0 8px 0 calc(8px + var(--d) * 16px); border-radius: 6px; color: var(--soft); font-weight: 500; }
+      .tree-item:hover { background: var(--hover); }
+      .tree-item[aria-current] { background: var(--press); color: var(--ink); }
+      .tree-item .tt { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+      .side-btn { display: flex; align-items: center; gap: 8px; height: 30px; padding: 0 8px; border: 0; border-radius: 6px; background: transparent; color: var(--soft); font-size: 14px; text-align: left; }
+      .side-btn:hover { background: var(--hover); color: var(--ink); }
+      .side-foot { margin-top: auto; padding-top: 12px; border-top: 1px solid var(--line); }
+      .sync { display: flex; align-items: center; flex-wrap: wrap; gap: 2px 6px; margin: 0 8px 6px; font-size: 12px; line-height: 1.45; color: var(--soft); }
+      .sync .dot { width: 6px; height: 6px; border-radius: 50%; background: var(--faint); }
+      .sync[data-state='ok'] .dot { background: #2f9e6e; }
+      .sync[data-state='offline'] .dot { background: #d9730d; }
+      .link-btn { padding: 0; border: 0; background: none; color: var(--blue); font-size: 12px; }
+      .link-btn:hover { text-decoration: underline; text-underline-offset: 2px; }
+      .connect { width: min(420px, calc(100% - 32px)); padding: 0; border: 0; border-radius: 12px; background: var(--bg); color: var(--ink); box-shadow: var(--float); }
+      .connect::backdrop { background: rgba(15, 15, 15, 0.35); }
+      .connect[open] { animation: pop 200ms var(--ease); }
+      .connect form { display: grid; gap: 12px; padding: 24px; }
+      .connect h2 { margin: 0; font-size: 18px; font-weight: 600; letter-spacing: -0.01em; }
+      .connect p { margin: 0; font-size: 14px; color: var(--soft); }
+      .connect .connect-sub { font-size: 12px; color: var(--faint); }
+      .field-stack { display: grid; gap: 6px; font-size: 13px; color: var(--soft); }
+      .field-stack input { height: 36px; padding: 0 10px; border: 1px solid var(--line); border-radius: 6px; background: var(--bg); color: var(--ink); outline: 0; }
+      .field-stack input:focus { border-color: var(--blue); box-shadow: 0 0 0 3px color-mix(in srgb, var(--blue) 25%, transparent); }
+      .connect-act { display: flex; justify-content: flex-end; gap: 6px; margin-top: 4px; }
+      .primary:disabled { opacity: 0.6; cursor: progress; }
+      .side-row { display: flex; }
+      .side-row .side-btn { flex: 1; }
+
+      .top { position: sticky; top: 0; z-index: 5; display: flex; align-items: center; gap: 8px; height: 46px; padding: 0 12px;
+        background: color-mix(in srgb, var(--bg) 82%, transparent); backdrop-filter: blur(16px) saturate(180%); -webkit-backdrop-filter: blur(16px) saturate(180%); }
+      .menu { display: none; }
+      .crumbs { display: flex; align-items: center; gap: 2px; min-width: 0; font-size: 14px; overflow: hidden; white-space: nowrap; }
+      .crumbs a, .crumbs [aria-current] { padding: 2px 6px; border-radius: 4px; overflow: hidden; text-overflow: ellipsis; }
+      .crumbs a { color: var(--soft); }
+      .crumbs a:hover { background: var(--hover); }
+      .crumbs .sep { color: var(--faint); }
+      .top-act { margin-left: auto; display: flex; gap: 2px; }
+
+      .doc { max-width: 1120px; margin: 0 auto; padding: 0 clamp(20px, 7vw, 96px) 120px; }
+      .icon-wrap { position: relative; margin-top: 56px; }
+      .doc-icon { width: 78px; height: 78px; border: 0; border-radius: 8px; background: transparent; font-size: 64px; line-height: 1; transition: background-color 120ms ease; }
+      .doc-icon:hover { background: var(--hover); }
+      .pop { position: absolute; z-index: 10; top: 84px; left: 0; display: grid; grid-template-columns: repeat(5, 40px); gap: 2px; padding: 8px; border-radius: 8px; background: var(--bg); box-shadow: var(--float); transform-origin: top left; animation: pop 160ms var(--ease); }
+      .pop button { width: 40px; height: 40px; border: 0; border-radius: 6px; background: transparent; font-size: 22px; }
+      .pop button:hover { background: var(--hover); }
+      @keyframes pop { from { opacity: 0; transform: scale(0.96); } }
+      .doc-title { margin: 12px 0 4px; font-size: 40px; font-weight: 700; line-height: 1.2; letter-spacing: -0.02em; outline: 0; }
+      .doc-desc { margin: 0 0 28px; font-size: 16px; color: var(--soft); outline: 0; }
+      [contenteditable]:empty::before { content: attr(data-ph); color: var(--faint); cursor: text; }
+
+      .bar { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; padding-bottom: 8px; margin-bottom: 16px; border-bottom: 1px solid var(--line); }
+      .tabs { display: flex; gap: 2px; }
+      .tabs button { display: inline-flex; align-items: center; gap: 6px; height: 30px; padding: 0 8px; border: 0; border-radius: 6px; background: transparent; color: var(--soft); font-size: 14px; font-weight: 500; }
+      .tabs button:hover { background: var(--hover); }
+      .tabs button[aria-pressed='true'] { color: var(--ink); box-shadow: inset 0 -2px 0 var(--ink); border-radius: 6px 6px 0 0; }
+      .chips { display: flex; gap: 4px; margin-left: auto; }
+      .chips button { height: 26px; padding: 0 10px; border: 1px solid var(--line); border-radius: 999px; background: transparent; color: var(--soft); font-size: 13px; }
+      .chips button:hover { background: var(--hover); }
+      .chips button[aria-pressed='true'] { border-color: transparent; background: var(--ink); color: var(--bg); }
+
+      .view-note { margin: 0 0 12px; font-size: 13px; color: var(--soft); }
+      .gallery { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 16px; }
+      .card { position: relative; display: flex; flex-direction: column; border-radius: 8px; background: var(--bg); box-shadow: var(--card); overflow: hidden; transition: transform 160ms var(--ease), box-shadow 160ms ease; }
+      .card:hover { transform: translateY(-2px); box-shadow: var(--float); }
+      .card:has(.hit:active) { transform: scale(0.985); }
+      .cover { display: flex; flex-direction: column; justify-content: center; gap: 4px; height: 116px; padding: 16px; }
+      .k-link { background: color-mix(in srgb, var(--t-blue) 70%, var(--bg)); }
+      .k-board { background: color-mix(in srgb, var(--t-green) 70%, var(--bg)); }
+      .k-package { background: color-mix(in srgb, var(--t-orange) 70%, var(--bg)); }
+      .cover-host { font-size: 20px; font-weight: 600; letter-spacing: -0.01em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+      .cover-icon { font-size: 36px; line-height: 1; }
+      .cover-sub { font-size: 13px; color: var(--soft); }
+      .card-body { display: grid; gap: 6px; padding: 10px 12px 12px; }
+      .hit { display: flex; align-items: center; gap: 6px; padding: 0; border: 0; background: none; font-size: 14px; font-weight: 600; text-align: left; }
+      .hit::after { content: ''; position: absolute; inset: 0; }
+      .card-icon { flex: none; }
+      .card-note { margin: 0; font-size: 13px; color: var(--soft); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+      .card-meta { display: flex; align-items: center; gap: 4px; flex-wrap: wrap; }
+      .by { margin-left: auto; font-size: 12px; color: var(--soft); }
+      .tag { display: inline-flex; align-items: center; height: 20px; padding: 0 6px; border-radius: 4px; font-size: 12px; color: var(--tag-ink); white-space: nowrap; }
+      .t-gray { background: var(--t-gray); } .t-brown { background: var(--t-brown); } .t-orange { background: var(--t-orange); }
+      .t-yellow { background: var(--t-yellow); } .t-green { background: var(--t-green); } .t-blue { background: var(--t-blue); } .t-pink { background: var(--t-pink); }
+      .more { position: relative; z-index: 1; display: inline-grid; place-items: center; width: 28px; height: 28px; border: 0; border-radius: 6px; background: transparent; color: var(--soft); }
+      .card > .more { position: absolute; top: 8px; right: 8px; background: var(--bg); box-shadow: var(--card); opacity: 0; }
+      .card:hover > .more, .card:focus-within > .more { opacity: 1; }
+      .more:hover { background: var(--hover); }
+      .card > .more:hover { background: var(--side); }
+
+      .table-wrap { overflow-x: auto; }
+      .table { width: 100%; border-collapse: collapse; font-size: 14px; }
+      .table th { height: 34px; padding: 0 8px; border-bottom: 1px solid var(--line); font-weight: 400; color: var(--soft); text-align: left; white-space: nowrap; }
+      .table td { height: 40px; padding: 0 8px; border-bottom: 1px solid var(--line); white-space: nowrap; }
+      .table tr:hover td { background: var(--hover); }
+      .table .name { width: 100%; font-weight: 500; }
+      .row-hit { display: inline-flex; gap: 4px; padding: 0; border: 0; background: none; font-weight: 500; }
+      .row-hit:hover { text-decoration: underline; text-underline-offset: 3px; text-decoration-color: var(--faint); }
+      .table .end { text-align: right; }
+      .muted { color: var(--soft); }
+
+      .empty { display: grid; justify-items: start; gap: 6px; padding: 48px 0; max-width: 34em; color: var(--soft); }
+      .empty p { margin: 0; }
+      .empty-h { font-size: 16px; font-weight: 600; color: var(--ink); }
+      .empty .primary { margin-top: 10px; }
+
+      /* ---- peek: a side sheet, in from the right and out to the right ---- */
+      .peek { position: fixed; z-index: 20; top: 0; right: 0; bottom: 0; width: min(520px, 100%); background: var(--bg); box-shadow: var(--float); overflow-y: auto;
+        transform: translateX(100%); visibility: hidden; transition: transform 340ms var(--ease), visibility 0s 340ms; }
+      .peek.open { transform: none; visibility: visible; transition: transform 340ms var(--ease); }
+      .peek form { display: grid; gap: 14px; padding: 12px 28px 32px; }
+      .peek-top { display: flex; align-items: center; justify-content: space-between; margin: 0 -16px; }
+      .peek-top h2 { margin: 0; padding: 0 16px; font-size: 14px; font-weight: 500; color: var(--soft); }
+      .seg { display: flex; gap: 4px; margin: 0; padding: 0; border: 0; }
+      .seg label { position: relative; }
+      .seg input { position: absolute; opacity: 0; inset: 0; margin: 0; cursor: pointer; }
+      .seg span { display: inline-flex; align-items: center; height: 30px; padding: 0 12px; border: 1px solid var(--line); border-radius: 999px; font-size: 14px; color: var(--soft); }
+      .seg input:checked + span { border-color: transparent; background: var(--ink); color: var(--bg); }
+      .seg input:focus-visible + span { outline: 2px solid var(--blue); outline-offset: 1px; }
+      .seg:disabled input:not(:checked) + span { display: none; }
+      .seg:disabled span { cursor: default; }
+      .peek-title { display: grid; gap: 4px; }
+      .peek-title input { width: 100%; padding: 4px 0; border: 0; background: transparent; outline: 0; font-size: 30px; font-weight: 700; line-height: 1.25; letter-spacing: -0.02em; }
+      .peek-title input::placeholder { color: var(--faint); }
+      .props { display: grid; gap: 2px; padding-bottom: 8px; border-bottom: 1px solid var(--line); }
+      .field { display: grid; grid-template-columns: 112px minmax(0, 1fr); align-items: start; gap: 8px; font-size: 14px; }
+      .field > span:first-child { padding: 7px 0; color: var(--soft); }
+      .field-in { display: grid; gap: 2px; }
+      .field input, .field select, .field textarea { width: 100%; min-height: 34px; padding: 6px 8px; border: 0; border-radius: 6px; background: transparent; outline: 0; resize: vertical; transition: background-color 120ms ease, box-shadow 120ms ease; }
+      .field select { appearance: none; cursor: pointer; }
+      .field input:hover, .field select:hover, .field textarea:hover { background: var(--hover); }
+      .field input:focus, .field select:focus, .field textarea:focus { background: var(--bg); box-shadow: 0 0 0 1px var(--line), 0 0 0 3px color-mix(in srgb, var(--blue) 30%, transparent); }
+      .field ::placeholder { color: var(--faint); }
+      .err { min-height: 0; font-size: 12px; color: var(--red); }
+      .err:empty { display: none; }
+      .field .err { padding: 0 8px; }
+      .peek-foot { display: flex; gap: 6px; align-items: center; }
+      .peek-foot .danger { margin-left: auto; }
+
+      .toast { position: fixed; z-index: 30; left: 50%; bottom: 24px; display: flex; align-items: center; gap: 12px; max-width: calc(100% - 32px); padding: 10px 14px; border-radius: 8px;
+        background: #2f2f2f; color: rgba(255, 255, 255, 0.92); font-size: 14px; box-shadow: var(--float);
+        opacity: 0; transform: translate(-50%, 12px); pointer-events: none; transition: opacity 200ms ease, transform 300ms var(--ease); }
+      .toast.show { opacity: 1; transform: translate(-50%, 0); pointer-events: auto; }
+      .toast button { flex: none; padding: 4px 8px; border: 0; border-radius: 4px; background: rgba(255, 255, 255, 0.12); color: #fff; font-size: 13px; font-weight: 500; }
+      .toast button:hover { background: rgba(255, 255, 255, 0.2); }
+      .scrim { display: none; }
+
+      /* ---- small screens: sidebar becomes a drawer, sheet goes full width ---- */
+      @media (max-width: 860px) {
+        .app { grid-template-columns: minmax(0, 1fr); }
+        .side { position: fixed; z-index: 25; left: 0; width: min(300px, 86vw); box-shadow: var(--float); transform: translateX(-100%); visibility: hidden; transition: transform 340ms var(--ease), visibility 0s 340ms; }
+        .nav-open .side { transform: none; visibility: visible; transition: transform 340ms var(--ease); }
+        .scrim { display: block; position: fixed; z-index: 24; inset: 0; background: rgba(15, 15, 15, 0.3); opacity: 0; pointer-events: none; transition: opacity 240ms ease; }
+        .nav-open .scrim { opacity: 1; pointer-events: auto; }
+        .menu { display: inline-grid; }
+        .icon-wrap { margin-top: 28px; }
+        .doc-icon { width: 64px; height: 64px; font-size: 52px; }
+        .doc-title { font-size: 32px; }
+        .chips { margin-left: 0; order: 3; width: 100%; overflow-x: auto; }
+        .bar .primary { margin-left: auto; }
+        .gallery { grid-template-columns: minmax(0, 1fr); }
+        .card > .more { opacity: 1; }
+        .peek form { padding: 8px 20px 32px; }
+        .field { grid-template-columns: minmax(0, 1fr); gap: 0; }
+        .field > span:first-child { padding: 6px 8px 0; font-size: 13px; }
+      }
+      @media (pointer: coarse) {
+        .tree-item, .side-btn, .search, .ghost, .icon-btn, .tabs button, .primary { min-height: 44px; }
+        .icon-btn, .more { min-width: 44px; }
+        .chips button { height: 36px; }
+        .more { height: 44px; }
+      }
+      @media (prefers-reduced-motion: reduce) {
+        .peek, .peek.open, .side, .nav-open .side { transform: none; transition: opacity 200ms ease, visibility 0s; }
+        .peek:not(.open), .app:not(.nav-open) .side { opacity: 0; }
+        @media (min-width: 861px) { .app:not(.nav-open) .side { opacity: 1; } }
+        .card, .card:hover, .card:has(.hit:active) { transform: none; }
+        .toast { transform: translate(-50%, 0); }
+        .pop, .connect[open] { animation: none; }
+      }
+      @media (prefers-reduced-transparency: reduce) {
+        .top { background: var(--bg); backdrop-filter: none; -webkit-backdrop-filter: none; }
+      }
+    </style>
+  </body>
+</html>

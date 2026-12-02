@@ -2,20 +2,21 @@
    --pg-bg --pg-fg --mark --mark-s --accent --on-accent --t-a --t-d --t-l)
    are set on <html data-colorway style="..."> from src/data/colorways.ts. */
 :root {
-  /* Type: one face, Pretendard (Latin + Hangul), variable, from jsDelivr (Base.astro). The display / head / label roles
-     all point at it. The Adobe faces (Miller Banner, Herb, Dazzle) were named but never embedded, so they showed only
-     where installed, never in Safari. */
-  --font-body: 'Pretendard Variable', Pretendard, -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
-  --font-display: var(--font-body);
-  --font-head: var(--font-body);
-  --font-label: var(--font-body);
+  /* Type (ref: mecha-xyz.webflow.io): big statement sentences at ~64px on a 0.96 leading, everything else small -
+     10px uppercase labels and 13 / 17px text. Mecha sets the statements in a serif; here Switzer does both (Plan 1,
+     grotesk only). Pretendard picks up Hangul. Loaded in Base.astro. */
+  --font-body: 'Switzer', 'Pretendard Variable', Pretendard, -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
+  --weight: 400;
+  --fs: 13px;
+  --fs-mid: 17px;
+  --fs-label: 10px;
+  --fs-statement: clamp(40px, 4.4vw, 72px);
 
-  /* Fluid scale (from the prototype) */
-  --gutter: clamp(20px, 3.4vw, 48px);
-  --max: 1440px;
-  --fs-display: clamp(48px, 7.4vw, 112px); /* h2 */
-  --fs-name: clamp(52px, 9.5vw, 148px);    /* team names */
-  --fs-label: 13px;
+  /* Layout: a sticky index column on the left, a hairline, the content on the right */
+  --side: clamp(260px, 26vw, 400px);
+  --pad: 16px;
+  --pad-x: clamp(16px, 2.4vw, 36px);
+  --tab: 20px; /* boxed nav tabs, top right */
 
   /* Motion */
   --ease-out: cubic-bezier(0.23, 1, 0.32, 1);

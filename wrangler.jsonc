@@ -1,7 +1,47 @@
 {
-  "$schema": "node_modules/wrangler/config-schema.json",
-  "name": "gdotgear",
-  "compatibility_date": "2026-10-08",
-  "assets": { "directory": "./dist" },
-  "routes": [{ "pattern": "gdotgear.services", "custom_domain": true }]
+	"$schema": "node_modules/wrangler/config-schema.json",
+	"name": "gdotgear",
+	"main": "worker/index.js",
+	"compatibility_date": "2026-10-08",
+	// static site from ./dist. The Worker runs first on every request: it answers /api/* and serves
+	// companior.gdotgear.services from the build's /companior/ folder (worker/index.js)
+	"assets": {
+		"directory": "./dist",
+		"binding": "ASSETS",
+		"run_worker_first": true
+	},
+	// team data: Untitledboard workspace + Companior folder baselines
+	"kv_namespaces": [
+		{
+			"binding": "BOARD",
+			"id": "5fefb1dc631b42dfab5bf77c77f40b60"
+		}
+	],
+	// the team's live room (chat, who's online, compare status): worker/room.js
+	"durable_objects": {
+		"bindings": [
+			{
+				"name": "ROOM",
+				"class_name": "Room"
+			}
+		]
+	},
+	"migrations": [
+		{
+			"tag": "v1",
+			"new_sqlite_classes": [
+				"Room"
+			]
+		}
+	],
+	"routes": [
+		{
+			"pattern": "gdotgear.services",
+			"custom_domain": true
+		},
+		{
+			"pattern": "companior.gdotgear.services",
+			"custom_domain": true
+		}
+	]
 }
