@@ -1,0 +1,249 @@
+// Companior for Mac. The window is the web app (companior.gdotgear.services/app/, src/pages/companior/app.astro);
+// this shell gives it what a browser tab can't have: folders read straight from disk and watched while the window is
+// closed, from the moment you log in. The page asks through window.webkit.messageHandlers.companior (see `run`) and
+// only ever gets fingerprints back: file contents go disk <-> /api/files from here, never through the page.
+// Build: mac/build.sh. Against a local server: open mac/build/Companior.app --args -url http://localhost:8788/app/
+import AppKit
+import CryptoKit
+import ServiceManagement
+import WebKit
+
+let base = URL(string: UserDefaults.standard.string(forKey: "url") ?? "https://companior.gdotgear.services/app/")!
+let BIG = 64 << 20, EDGE = 8 << 20, MAX_FILES = 20000 // the same limits as app.astro
+
+struct Err: Error { let why: String; init(_ why: String) { self.why = why } }
+
+// ---- files: the same rules and the same fingerprints as the web app, or the two would never agree ----
+func skip(_ name: String) -> Bool { name.hasPrefix(".") || name == "node_modules" || name == "Thumbs.db" || name == "desktop.ini" }
+func hex(_ d: SHA256.Digest) -> String { d.prefix(16).map { String(format: "%02x", $0) }.joined() }
+func info(_ path: String) -> stat? { var s = stat(); return lstat(path, &s) == 0 ? s : nil }
+func kind(_ s: stat) -> mode_t { s.st_mode & S_IFMT }
+// POSIX calls on purpose: Foundation's path APIs decompose Hangul file names (NFD), which would turn a received
+// "한글.txt" into a file the next compare no longer recognises. open/readdir keep a name's bytes as they are.
+func handle(_ path: String, _ flags: Int32) throws -> FileHandle {
+  let fd = open(path, flags | O_NOFOLLOW, 0o644)
+  if fd < 0 { throw Err("read") }
+  return FileHandle(fileDescriptor: fd, closeOnDealloc: true)
+}
+func fingerprint(_ path: String, _ size: Int) throws -> String {
+  let f = try handle(path, O_RDONLY)
+  var h = SHA256()
+  if size > BIG { // too big to be stored: first and last 8MB + the size, as app.astro does
+    h.update(data: try f.read(upToCount: EDGE) ?? Data())
+    try f.seek(toOffset: UInt64(size - EDGE))
+    h.update(data: try f.read(upToCount: EDGE) ?? Data())
+    h.update(data: Data(String(size).utf8))
+  } else { while let d = try f.read(upToCount: 1 << 20), !d.isEmpty { h.update(data: d) } }
+  return hex(h.finalize())
+}
+// { path: [size, mtime ms, fingerprint] } for every file under root. A file whose size and time match `cache` keeps its fingerprint.
+func scan(_ root: String, _ cache: [String: [Any]]) throws -> [String: [Any]] {
+  var out: [String: [Any]] = [:]
+  func walk(_ dir: String, _ prefix: String) throws {
+    guard let d = opendir(dir) else { throw Err("read") }
+    defer { closedir(d) }
+    while let e = readdir(d) {
+      let name = withUnsafePointer(to: &e.pointee.d_name) { String(cString: UnsafeRawPointer($0).assumingMemoryBound(to: CChar.self)) }
+      let path = dir + "/" + name
+      guard !skip(name), let s = info(path) else { continue } // skip() also drops "." and ".."
+      if kind(s) == S_IFDIR { try walk(path, prefix + name + "/") }
+      guard kind(s) == S_IFREG else { continue } // symlinks are not followed
+      if out.count >= MAX_FILES { throw Err("too-many") }
+      let size = Int(s.st_size), at = Int(s.st_mtimespec.tv_sec) * 1000 + s.st_mtimespec.tv_nsec / 1_000_000
+      if let c = cache[prefix + name], c.count == 3, c[0] as? Int == size, c[1] as? Int == at { out[prefix + name] = c; continue }
+      out[prefix + name] = try autoreleasepool { [size, at, try fingerprint(path, size)] }
+    }
+  }
+  try walk(root, "")
+  return out
+}
+// A path the page names is only ever a file the compare itself would list: no empty, dot or node_modules parts.
+func safe(_ rel: String) -> [String]? {
+  let parts = rel.split(separator: "/", omittingEmptySubsequences: false).map(String.init)
+  return parts.contains { $0.isEmpty || skip($0) || $0.contains("\0") } ? nil : parts
+}
+// Walk down from a folder one name at a time, never through a symlink, so a path can't leave the folder.
+func descend(_ root: String, _ parts: some Sequence<String>, create: Bool) throws -> String {
+  var dir = root
+  for name in parts {
+    dir += "/" + name
+    if let s = info(dir) { if kind(s) != S_IFDIR { throw Err("read") } }
+    else if !create || mkdir(dir, 0o755) != 0 { throw Err("read") }
+  }
+  return dir
+}
+// Send one file to the store -> its HTTP status. 'changed' = it is no longer the file that was fingerprinted.
+// ponytail: the whole file in memory (64MB at most), so what is hashed is exactly what is sent.
+func send(_ root: String, _ parts: [String], _ hash: String, _ req: URLRequest) async throws -> Int {
+  let file = try descend(root, parts.dropLast(), create: false) + "/" + parts.last!
+  guard let s = info(file), kind(s) == S_IFREG, s.st_size <= BIG, let f = try? handle(file, O_RDONLY) else { throw Err("changed") }
+  let data = try f.readToEnd() ?? Data()
+  guard hex(SHA256.hash(data: data)) == hash else { throw Err("changed") }
+  var req = req
+  req.httpMethod = "PUT"
+  return ((try await URLSession.shared.upload(for: req, from: data)).1 as? HTTPURLResponse)?.statusCode ?? 0
+}
+// Bring one file of the baseline into the folder -> 'gone' (the store doesn't hold it), 'kept' (written, and the file
+// it replaced was moved to .companior-replaced/<stamp>/) or 'ok'.
+func fetch(_ root: String, _ parts: [String], _ hash: String, _ stamp: String, _ req: URLRequest) async throws -> String {
+  let (data, res) = try await URLSession.shared.data(for: req)
+  let code = (res as? HTTPURLResponse)?.statusCode
+  if code == 404 { return "gone" }
+  guard code == 200, hex(SHA256.hash(data: data)) == hash else { throw Err("corrupt") } // never write bytes that aren't the file the baseline names
+  let name = parts.last!, file = try descend(root, parts.dropLast(), create: true) + "/" + name
+  var kept = false
+  if let s = info(file) {
+    guard kind(s) == S_IFREG else { throw Err("write") }
+    let old = try descend(root, [".companior-replaced", stamp] + parts.dropLast(), create: true) + "/" + name
+    guard rename(file, old) == 0 else { throw Err("write") }
+    kept = true
+  }
+  try handle(file, O_WRONLY | O_CREAT | O_EXCL).write(contentsOf: data)
+  return kept ? "kept" : "ok"
+}
+
+func check() { // mac/build.sh runs this: Companior --check
+  let t = NSTemporaryDirectory() + "companior-check-\(getpid())", fm = FileManager.default
+  for d in ["/sub/.hidden", "/node_modules"] { try! fm.createDirectory(atPath: t + d, withIntermediateDirectories: true) }
+  for (p, s) in ["a.txt": "abc", "sub/b.txt": "", ".env": "x", "node_modules/m.js": "x", "sub/.hidden/h": "x"] { try! Data(s.utf8).write(to: URL(fileURLWithPath: t + "/" + p)) }
+  symlink("/etc", t + "/out")
+  let got = try! scan(t, [:])
+  precondition(got.keys.sorted() == ["a.txt", "sub/b.txt"], "scan lists dot names, node_modules or symlinks")
+  precondition(got["a.txt"]![2] as? String == "ba7816bf8f01cfea414140de5dae2223", "fingerprint is not sha256[:32]")
+  precondition(safe("a/../b") == nil && safe("/a") == nil && safe("a/.git/x") == nil && safe("") == nil && safe("a/b.txt")! == ["a", "b.txt"], "safe()")
+  precondition((try? descend(t, ["out", "x"], create: true)) == nil, "descend followed a symlink out of the folder")
+  try! fm.removeItem(atPath: t)
+  print("ok")
+}
+
+@main final class App: NSObject, NSApplicationDelegate, NSMenuItemValidation, WKNavigationDelegate, WKScriptMessageHandlerWithReply {
+  static var shared: App!
+  static func main() {
+    if CommandLine.arguments.contains("--check") { return check() }
+    let app = NSApplication.shared
+    shared = App()
+    app.delegate = shared
+    app.run()
+  }
+
+  var window: NSWindow!, web: WKWebView!
+  let status = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
+  // Folders the user picked in this app, ever: the only places the page can name, and all of them are watched.
+  var roots: [String] { get { UserDefaults.standard.stringArray(forKey: "roots") ?? [] } set { UserDefaults.standard.set(newValue, forKey: "roots") } }
+  var watched: Set<String> = []
+
+  func applicationDidFinishLaunching(_ n: Notification) {
+    let atLogin = NSAppleEventManager.shared().currentAppleEvent?.paramDescriptor(forKeyword: AEKeyword(keyAEPropData))?.enumCodeValue == OSType(keyAELaunchedAsLogInItem)
+    let cfg = WKWebViewConfiguration()
+    cfg.preferences.inactiveSchedulingPolicy = .none // keep comparing while the window is closed
+    cfg.userContentController.addScriptMessageHandler(self, contentWorld: .page, name: "companior")
+    web = WKWebView(frame: .zero, configuration: cfg)
+    web.navigationDelegate = self
+    web.load(URLRequest(url: base))
+    window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 1120, height: 760), styleMask: [.titled, .closable, .miniaturizable, .resizable], backing: .buffered, defer: false)
+    window.title = "Companior"
+    window.contentView = web
+    window.isReleasedWhenClosed = false // closing the window leaves the page, and the comparing, running
+    window.minSize = NSSize(width: 420, height: 480)
+    window.center()
+    window.setFrameAutosaveName("main")
+    menus()
+    roots.forEach(watch)
+    if !atLogin { open() } // at login it starts in the menu bar only
+  }
+  func applicationShouldHandleReopen(_ s: NSApplication, hasVisibleWindows: Bool) -> Bool { open(); return true }
+  @objc func open() { NSApp.activate(ignoringOtherApps: true); window.makeKeyAndOrderFront(nil) }
+  @objc func reload() { web.load(URLRequest(url: base)) }
+  @objc func login() { let s = SMAppService.mainApp; try? (s.status == .enabled ? s.unregister() : s.register()) }
+  func validateMenuItem(_ i: NSMenuItem) -> Bool { // the tick on 'open at login', wherever that item is shown
+    if i.action == #selector(login) { i.state = SMAppService.mainApp.status == .enabled ? .on : .off }
+    return true
+  }
+
+  func menus() {
+    func item(_ title: String, _ action: Selector, _ key: String = "", shift: Bool = false, mine: Bool = false) -> NSMenuItem {
+      let i = NSMenuItem(title: title, action: action, keyEquivalent: key)
+      if shift { i.keyEquivalentModifierMask = [.command, .shift] }
+      if mine { i.target = self }
+      return i
+    }
+    func menu(_ title: String, _ items: [NSMenuItem]) -> NSMenuItem { let m = NSMenu(title: title); items.forEach(m.addItem); let i = NSMenuItem(); i.submenu = m; return i }
+    let main = NSMenu() // without an Edit menu, ⌘C and ⌘V do nothing in a web view
+    let auto = { item("로그인할 때 자동으로 열기", #selector(self.login), mine: true) }
+    main.addItem(menu("Companior", [auto(), .separator(), item("Companior 가리기", #selector(NSApplication.hide(_:)), "h"), .separator(), item("Companior 종료", #selector(NSApplication.terminate(_:)), "q")]))
+    main.addItem(menu("편집", [item("실행 취소", Selector(("undo:")), "z"), item("실행 복귀", Selector(("redo:")), "z", shift: true), .separator(),
+      item("오려두기", #selector(NSText.cut(_:)), "x"), item("복사하기", #selector(NSText.copy(_:)), "c"), item("붙여넣기", #selector(NSText.paste(_:)), "v"), item("전체 선택", #selector(NSText.selectAll(_:)), "a")]))
+    main.addItem(menu("윈도우", [item("새로 고침", #selector(reload), "r", mine: true), item("닫기", #selector(NSWindow.performClose(_:)), "w"), item("최소화", #selector(NSWindow.performMiniaturize(_:)), "m")]))
+    NSApp.mainMenu = main
+
+    status.menu = menu("", [item("Companior 열기", #selector(open), mine: true), auto(), .separator(), item("Companior 종료", #selector(NSApplication.terminate(_:)))]).submenu
+    let mark = Bundle.main.url(forResource: "mark", withExtension: "svg").flatMap { NSImage(contentsOf: $0) }
+    mark?.isTemplate = true
+    mark?.size = NSSize(width: 18, height: 18)
+    status.button?.image = mark
+    status.button?.imagePosition = .imageLeading
+    if mark == nil { status.button?.title = "Companior" }
+  }
+
+  // ---- the page: only the app's own pages load in the window, everything else opens in the browser ----
+  func webView(_ w: WKWebView, decidePolicyFor a: WKNavigationAction) async -> WKNavigationActionPolicy {
+    guard let u = a.request.url else { return .cancel }
+    if u.scheme == "about" || a.targetFrame?.isMainFrame == false || (u.host == base.host && u.path.hasPrefix(base.path)) && a.targetFrame != nil { return .allow }
+    NSWorkspace.shared.open(u)
+    return .cancel
+  }
+  func webView(_ w: WKWebView, didFailProvisionalNavigation n: WKNavigation!, withError e: Error) { // offline, e.g. right after login
+    w.loadHTMLString("<meta charset=utf-8><meta name=color-scheme content='light dark'><body style='font:15px -apple-system;opacity:.6;display:grid;place-items:center;height:100vh;margin:0'>서버에 닿지 못했어요. 연결되면 자동으로 다시 열어요.", baseURL: nil)
+    DispatchQueue.main.asyncAfter(deadline: .now() + 5) { self.reload() }
+  }
+  func webViewWebContentProcessDidTerminate(_ w: WKWebView) { reload() }
+
+  func watch(_ root: String) {
+    guard watched.insert(root).inserted else { return }
+    // ponytail: a folder stays watched (and its name retained) until the app quits, even after it is unlinked
+    var ctx = FSEventStreamContext(version: 0, info: Unmanaged.passRetained(root as NSString).toOpaque(), retain: nil, release: nil, copyDescription: nil)
+    guard let s = FSEventStreamCreate(nil, { _, info, _, _, _, _ in
+      let root = Unmanaged<NSString>.fromOpaque(info!).takeUnretainedValue() as String
+      DispatchQueue.main.async { App.shared.web.callAsyncJavaScript("dispatchEvent(new CustomEvent('companior-fs', { detail: root }))", arguments: ["root": root], in: nil, in: .page, completionHandler: nil) }
+    }, &ctx, [root] as CFArray, FSEventStreamEventId(kFSEventStreamEventIdSinceNow), 0.5, 0) else { return }
+    FSEventStreamSetDispatchQueue(s, .main)
+    FSEventStreamStart(s)
+  }
+
+  func userContentController(_ c: WKUserContentController, didReceive m: WKScriptMessage) async -> (Any?, String?) {
+    guard m.frameInfo.isMainFrame, m.frameInfo.securityOrigin.host == base.host, let a = m.body as? [String: Any], let op = a["op"] as? String else { return (nil, "bad") }
+    do { return (try await run(op, a), nil) } catch { return (nil, (error as? Err)?.why ?? "failed") }
+  }
+  func run(_ op: String, _ a: [String: Any]) async throws -> Any? {
+    if op == "pick" {
+      let p = NSOpenPanel()
+      p.canChooseDirectories = true
+      p.canChooseFiles = false
+      p.canCreateDirectories = true
+      p.prompt = "이 폴더 비교"
+      open()
+      guard await p.beginSheetModal(for: window) == .OK, let path = p.url?.path else { throw Err("cancel") }
+      if !roots.contains(path) { roots.append(path) }
+      watch(path)
+      return ["mac": path, "name": (path as NSString).lastPathComponent]
+    }
+    if op == "badge" { // how many files differ, on the menu bar and the Dock icon
+      let n = a["n"] as? Int ?? 0
+      status.button?.title = n > 0 ? "\(n)" : ""
+      NSApp.dockTile.badgeLabel = n > 0 ? "\(n)" : nil
+      return nil
+    }
+    guard let root = a["root"] as? String, roots.contains(root) else { throw Err("read") }
+    if op == "scan" {
+      let cache = a["cache"] as? [String: [Any]] ?? [:]
+      return try await Task.detached { try scan(root, cache) }.value
+    }
+    guard let parts = (a["rel"] as? String).flatMap(safe), let hash = a["hash"] as? String, hash.range(of: "^[0-9a-f]{32}$", options: .regularExpression) != nil,
+          let key = a["key"] as? String else { throw Err("bad") }
+    var req = URLRequest(url: URL(string: "/api/files/" + hash, relativeTo: base)!)
+    req.setValue(key, forHTTPHeaderField: "x-board-key")
+    if op == "put" { return try await send(root, parts, hash, req) }
+    if op == "get", let stamp = a["stamp"] as? String, stamp.range(of: "^[0-9-]{1,32}$", options: .regularExpression) != nil { return try await fetch(root, parts, hash, stamp, req) }
+    throw Err("bad")
+  }
+}

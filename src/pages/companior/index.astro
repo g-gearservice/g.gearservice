@@ -42,7 +42,7 @@ import CompaniorMark from '../../components/CompaniorMark.astro';
         <h1>팀 워크스페이스와 내 폴더를<br />항상 비교하는 앱.</h1>
         <p class="lede">Companior는 정해 둔 폴더를 Vanguard 팀 기준과 계속 견주고, 달라진 파일을 바로 알려 줍니다.</p>
         <div class="cta">
-          <button type="button" class="pill dark" data-install>Companior 받기</button>
+          <a class="pill dark" href="Companior-mac.zip" download>Mac 앱 받기</a>
           <a class="pill soft" href="app/">웹에서 열기</a>
         </div>
         <p class="fact">비교에는 파일 경로, 크기, 수정 시각, SHA-256 지문만 써요. 파일 내용은 팀 기준으로 올릴 때만 팀 서버에 저장돼요.</p>
@@ -85,7 +85,7 @@ import CompaniorMark from '../../components/CompaniorMark.astro';
           <article class="card">
             <div class="frag f-badge" aria-hidden="true"><span class="f-app"><img src="icon-192.png" alt="" width="72" height="72" /><em>3</em></span></div>
             <h3>계속 비교합니다</h3>
-            <p>앱이 열려 있는 동안 파일이 바뀌는 순간 다시 견주고, 다른 파일 수를 Dock 아이콘에 띄웁니다. 팀원이 어느 파일에서 어긋났는지도 바로 보입니다.</p>
+            <p>Mac 앱은 창을 닫아도 메뉴 막대에 남아서, 파일이 바뀌는 순간 다시 견주고 다른 파일 수를 메뉴 막대와 Dock 아이콘에 띄웁니다. 팀원이 어느 파일에서 어긋났는지도 바로 보입니다.</p>
           </article>
           <article class="card">
             <div class="frag f-rows" aria-hidden="true">
@@ -101,19 +101,29 @@ import CompaniorMark from '../../components/CompaniorMark.astro';
 
       <section class="get wrap" id="get">
         <h2>Companior 받는 방법</h2>
-        <div class="cards two">
+        <div class="cards">
           <article class="card">
-            <h3>앱으로 설치</h3>
+            <h3>Mac 앱</h3>
+            <ol>
+              <li>받은 zip을 풀고 Companior를 응용 프로그램 폴더로 옮깁니다.</li>
+              <li>처음 열 때 macOS가 막으면, 시스템 설정의 개인정보 보호 및 보안에서 Companior를 열도록 허용합니다.</li>
+              <li>팀 키로 연결하고, 메뉴 막대 아이콘에서 ‘로그인할 때 자동으로 열기’를 켭니다.</li>
+            </ol>
+            <p>창을 닫아도 계속 비교하고, 팀 파일을 내 폴더에 바로 받아요. macOS 14 이상.</p>
+            <a class="pill dark sm" href="Companior-mac.zip" download>Mac 앱 받기</a>
+          </article>
+          <article class="card">
+            <h3>브라우저 앱으로 설치</h3>
             <ol>
               <li>Chrome이나 Edge에서 이 페이지를 엽니다.</li>
               <li>주소창 오른쪽의 설치 아이콘을 누르거나, 아래 버튼을 누릅니다.</li>
               <li>Dock에 올라온 Companior를 열고 팀 키로 연결합니다.</li>
             </ol>
-            <button type="button" class="pill dark sm" data-install>Companior 설치</button>
+            <button type="button" class="pill soft sm" data-install>Companior 설치</button>
           </article>
           <article class="card">
             <h3>웹에서 바로 열기</h3>
-            <p>설치하지 않고 탭에서 써도 똑같이 비교합니다. Chrome, Edge, Arc에서는 파일이 바뀔 때마다 자동으로 다시 비교해요. Safari와 Firefox에서는 폴더를 가져온 순간의 내용으로 비교하고, 파일을 바꾼 뒤에는 폴더를 다시 읽어 주면 돼요.</p>
+            <p>설치하지 않고 탭에서 써도 탭이 열려 있는 동안 똑같이 비교합니다. Chrome, Edge, Arc에서는 파일이 바뀔 때마다 자동으로 다시 비교해요. Safari와 Firefox에서는 폴더를 가져온 순간의 내용으로 비교하고, 파일을 바꾼 뒤에는 폴더를 다시 읽어 주면 돼요.</p>
             <a class="pill soft sm" href="app/">웹에서 열기</a>
           </article>
         </div>
@@ -127,7 +137,7 @@ import CompaniorMark from '../../components/CompaniorMark.astro';
     </footer>
 
     <script is:inline>
-      // "받기" = the browser's own install prompt when it offers one; otherwise point at the manual steps.
+      // "설치" = the browser's own install prompt when it offers one; otherwise point at the manual steps. (The Mac app is a plain download.)
       (function () {
         var deferred;
         addEventListener('beforeinstallprompt', function (e) { e.preventDefault(); deferred = e; });
