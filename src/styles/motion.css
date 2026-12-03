@@ -1,21 +1,21 @@
-/* Motion. transform / opacity / clip-path only. Every hidden start state is gated by `.js`
-   (added in <head>), so the page is complete without JS. Hooks are documented in notes/MOTION-WORKER.md. */
-:root { --reveal-y: 16px; }
-
+/* Motion. transform / opacity only, one ease-out curve. The page is complete without JS and without any of this.
+   Three places move on their own: the opening (once per tab session), the Direction chapters (the mark fills in the
+   part on screen) and the Taste sentence (words light up with the scroll). Everything else answers the pointer. */
 html { scroll-behavior: auto; }
 @media (prefers-reduced-motion: no-preference) { html { scroll-behavior: smooth; } }
 html.lenis { scroll-behavior: auto; } /* Lenis animates scrollTop itself; native smooth would fight it */
 
-/* ---- Scroll reveal (one-shot; motion.ts adds .is-in) ---- */
-.js [data-reveal], .js [data-reveal-item] {
-  opacity: 0; transform: translateY(var(--reveal-y));
-}
-.js [data-reveal].is-in, .js [data-reveal-item].is-in {
-  opacity: 1; transform: none;
-  transition: opacity 600ms var(--ease-out) calc(var(--i, 0) * 60ms), transform 600ms var(--ease-out) calc(var(--i, 0) * 60ms);
-}
+/* ---- the opening: the wordmark rises out of its own baseline, then the hero's three pieces follow 70ms apart ---- */
+@keyframes rise { from { transform: translateY(101%); } }
+@keyframes arrive { from { opacity: 0; transform: translateY(14px); } }
+@keyframes settle { from { opacity: 0; transform: scale(0.97); } }
+/* rise and settle are applied where the SVGs are styled (Landing.astro, Hero.astro) */
+[data-intro='arrive'] { animation: arrive 700ms var(--ease-out) backwards; animation-delay: calc(350ms + var(--i, 0) * 70ms); }
+/* flipping colorway routes in one tab session: no replay (Base.astro sets .no-intro) */
+.no-intro [data-intro] { animation: none; }
 
 @media (prefers-reduced-motion: reduce) {
-  .js [data-reveal], .js [data-reveal-item] { transform: none !important; }
-  .js [data-reveal].is-in, .js [data-reveal-item].is-in { opacity: 1; transition: opacity 200ms ease; }
+  .u { transition: none; }
+  [data-intro] { animation: arrive-still 200ms ease backwards; }
+  @keyframes arrive-still { from { opacity: 0; } }
 }

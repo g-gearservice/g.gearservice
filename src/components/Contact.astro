@@ -1,49 +1,46 @@
 ---
-// Chapter 04, Contact - mecha-xyz.webflow.io's closing: tags and the statement, a form on hairlines whose send button
-// is the accent block, and the plain ways in as small labels at the bottom left. The form writes an email: it opens the
-// visitor's mail app with the message filled in (no server behind it).
-import SectionHead from './SectionHead.astro';
-import { contact } from '../data/content';
-const to = contact.primary.href.replace('mailto:', '');
+// 05, Contact: the closing sentence, and the page's one accent - a block that writes an email to the team. GitHub and
+// where the team is sit beside it as plain facts.
+import { contact, hero } from '../data/content';
 ---
-<section id="contact" data-section="contact" data-chapter="contact">
-  <SectionHead n="04" eyebrow={contact.eyebrow} title={contact.title} body={contact.body} />
-  <div class="ask">
-    <ul class="ways" role="list">
-      <li><a class="label" href={contact.primary.href}>{to}</a></li>
-      {contact.secondary.map((s) => <li>{s.href ? <a class="label" href={s.href} rel="noopener">{s.label.replace(/[[\]]/g, '')} ↗</a> : <span class="label">{s.label.replace(/[[\]]/g, '')} · soon</span>}</li>)}
-    </ul>
-    <form id="write" data-scene="write" action={contact.primary.href} method="get" enctype="text/plain" data-to={to}>
-      <label><span class="label">Name*</span><input name="name" required autocomplete="name" placeholder="Enter name" /></label>
-      <label><span class="label">Subject</span><input name="subject" placeholder="Collaboration, hiring, feedback…" /></label>
-      <label class="wide"><span class="label">Message*</span><textarea name="body" required rows="4" placeholder="Enter message"></textarea></label>
-      <button class="send wide" type="submit"><span aria-hidden="true">↗</span><span>Send message</span></button>
-    </form>
+<section id="contact" class="lined">
+  <div class="g head">
+    <p class="label"><b>05</b>{contact.label}</p>
+    <h2 class="display">{contact.title}</h2>
+    <p class="lede muted">{contact.body}</p>
+  </div>
+  <div class="g ways">
+    <a class="cta" href={`mailto:${contact.email}`}><span>Email {contact.email}</span><span aria-hidden="true">↗</span></a>
+    <dl>
+      <div><dt class="label">GitHub</dt><dd><a href={contact.github.href} rel="noopener"><span class="u">{contact.github.label}</span> <span aria-hidden="true">↗</span></a></dd></div>
+      <div><dt class="label">Based in</dt><dd>{hero.place} · <span data-clock>--:--</span></dd></div>
+    </dl>
   </div>
 </section>
-<script>
-  // compose the mail ourselves so spaces don't arrive as '+' and the name lands in the subject
-  const form = document.querySelector<HTMLFormElement>('#write')!;
-  form.addEventListener('submit', (e) => {
-    e.preventDefault();
-    const d = new FormData(form);
-    const subject = `${d.get('subject') || 'Hello'} — from ${d.get('name')}`;
-    location.href = `mailto:${form.dataset.to}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(String(d.get('body')))}`;
-  });
-</script>
 <style>
-  .ask { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; align-items: end; }
-  .ways { display: grid; gap: 2px; }
-  .ways a { color: var(--fg); }
-  form { display: grid; grid-template-columns: 1fr 1fr; gap: 28px 16px; }
-  label { display: grid; gap: 6px; }
-  .wide { grid-column: 1 / -1; }
-  input, textarea { width: 100%; padding: 0 0 8px; border: 0; border-bottom: 1px solid var(--line); border-radius: 0; background: none; color: var(--fg); font: inherit; resize: vertical; transition: border-color 150ms ease; }
-  input::placeholder, textarea::placeholder { color: var(--soft); opacity: 1; }
-  input:focus, textarea:focus { outline: none; border-bottom-color: var(--fg); }
-  .send { height: 120px; display: flex; flex-direction: column; justify-content: space-between; align-items: flex-end; padding: 10px 12px; border: 0; background: var(--accent); color: var(--on-accent); font: inherit; cursor: pointer; transition: filter 150ms ease; }
-  .send span:last-child { align-self: flex-start; }
-  .send:hover { filter: brightness(1.12); }
-  .send:focus-visible { outline: 1px solid var(--fg); outline-offset: 2px; }
-  @media (max-width: 900px) { .ask { grid-template-columns: 1fr; } .ways { order: 1; } form { grid-template-columns: 1fr; } label { grid-column: 1 / -1; } .send { height: 88px; } }
+  section { padding-top: calc(var(--sec) * 1.4); }
+  h2 { grid-column: 1 / span 6; }
+  .lede { grid-column: 5 / -1; max-width: 40ch; }
+  .ways { margin-top: var(--sec); align-items: end; }
+  .cta { grid-column: 1 / span 4; min-height: 132px; display: flex; justify-content: space-between; align-items: flex-end; gap: 16px; padding: 14px 16px; background: var(--accent); color: var(--on-accent); transition: filter 150ms ease, transform 160ms var(--ease-out); }
+  .cta span:first-child { overflow-wrap: anywhere; }
+  .cta span:last-child { align-self: flex-start; font-size: var(--fs-mid); line-height: 1; transition: transform 250ms var(--ease-out); }
+  @media (hover: hover) and (pointer: fine) {
+    .cta:hover { filter: brightness(1.12); }
+    .cta:hover span:last-child { transform: translate(4px, -4px); }
+  }
+  .cta:active { transform: scale(0.985); }
+  dl { display: contents; } /* its two facts sit on the page's own columns */
+  dl > div { grid-column: 6; display: grid; gap: 6px; }
+  dl > div:last-child { grid-column: 7 / -1; }
+  dd a { display: inline-flex; align-items: center; gap: 6px; min-height: 44px; margin-block: -12px; }
+  dd { font-variant-numeric: tabular-nums; }
+
+  @media (max-width: 760px) {
+    h2, .lede, .cta { grid-column: 1 / -1; }
+    .cta { min-height: 104px; }
+    dl > div { grid-column: 1 / span 2; margin-top: 32px; }
+    dl > div:last-child { grid-column: 3 / -1; }
+  }
+  @media (prefers-reduced-motion: reduce) { .cta, .cta span:last-child { transition: none; } }
 </style>

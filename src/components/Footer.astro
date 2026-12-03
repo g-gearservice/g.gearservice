@@ -1,22 +1,17 @@
 ---
-// The close (mecha-xyz.webflow.io): the wordmark run across the whole column, over one ruled row - copyright, links.
+// The close: the page ends on the wordmark it opened with, over one ruled row.
 import Wordmark from './Wordmark.astro';
-import { footer } from '../data/content';
 ---
-<footer data-section="footer">
+<footer class="lined">
   <div class="big"><Wordmark /></div>
-  <div class="row foot">
-    <span class="label">© 2026 g.gearservice</span>
-    <nav aria-label="Footer">
-      {footer.nav.map((n) => n.href ? <a href={n.href} class="label">{n.label}</a> : <span class="label">{n.label.replace(/[[\]]/g, '')}</span>)}
-    </nav>
+  <div class="row label">
+    <span>© {new Date().getFullYear()} g.gearservice</span>
+    <a href="#top"><span class="u">Back to top</span> <span aria-hidden="true">↑</span></a>
   </div>
 </footer>
 <style>
-  footer { padding: 160px var(--pad-x) var(--pad); }
+  footer { padding-block: var(--sec) var(--pad); }
   .big :global([data-wordmark]) { display: block !important; width: 100% !important; height: auto !important; }
-  .foot { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px 24px; margin-top: 24px; padding-top: 10px; }
-  nav { display: flex; flex-wrap: wrap; gap: 4px 20px; }
-  nav a { color: var(--fg); }
-  @media (max-width: 900px) { footer { padding-top: 96px; } }
+  .row { display: flex; justify-content: space-between; align-items: center; gap: 24px; margin-top: 24px; border-top: 1px solid var(--line); }
+  .row a { min-height: 44px; display: inline-flex; align-items: center; gap: 6px; color: var(--fg); }
 </style>

@@ -1,129 +1,114 @@
-// All copy from Proto-R1-A.dc.html, kept out of markup.
+// All landing copy, kept out of markup. The page says four things: where the team is heading (direction), what it
+// thinks looks right (taste), what it has made (made) and what it wants to do next (next).
 import type { MarkPart } from './marks';
 
-// the chapters (mecha-xyz.webflow.io): top tabs and the side index
+// col: the grid column (of 8) each tab sits on in the header
 export const nav = [
-  { href: '#work', label: 'work' },
-  { href: '#team', label: 'team' },
-  { href: '#log', label: 'log' },
-  { href: '#contact', label: 'contact' },
+  { href: '#direction', label: 'Direction', col: 2 },
+  { href: '#taste', label: 'Taste', col: 4 },
+  { href: '#made', label: 'Made', col: 5 },
+  { href: '#next', label: 'Next', col: 6 },
+  { href: '#contact', label: 'Contact', col: 8 },
 ];
 
-export const statement = {
-  kicker: 'g.gearservice · a product team in seoul',
-  title: ['two arcs,', 'one lens.'],
-  body: 'One unbroken flow from planning to operations. Two teams and one lead interlock like a single mark, facing the same direction.',
+export const hero = {
+  tag: ['Two arcs, one lens.', 'Alpha, Delta and one lead.'],
+  title: 'A product team in Seoul. We make small software and keep it running after launch.',
+  place: 'Seoul, KR',
 };
 
-export const anatomy = {
-  eyebrow: 'anatomy',
-  title: 'the mark is the team.',
-  body: 'The top arc is alpha, the bottom arc is delta, and the lens where the two arcs interlock is pistolinkr.',
-  labels: [
-    { part: 'T' as MarkPart, kicker: 'top arc', name: 'alpha team' },
-    { part: 'C' as MarkPart, kicker: 'the lens', name: 'pistolinkr' },
-    { part: 'B' as MarkPart, kicker: 'bottom arc', name: 'delta team' },
+// part: the part of the mark that fills in while the chapter is on screen (T = alpha, B = delta, C = the lead)
+export const direction = {
+  label: 'Direction',
+  title: ['Small software,', 'finished and', 'kept running.'],
+  chapters: [
+    {
+      part: 'T',
+      who: 'Alpha · planning, design, feedback',
+      title: 'Decide the shape before building',
+      body: 'Planning and design come first. A piece of work gets a shape and an order before anyone writes code, and it comes back to the same people for bug finding at the end.',
+    },
+    {
+      part: 'B',
+      who: 'Delta · service, frontend, backend, security',
+      title: 'Build it to run, then look again',
+      body: 'The screen and what sits behind it are built together. Before anything ships, the same work is reviewed once more from a security point of view.',
+    },
+    {
+      part: 'C',
+      who: 'Pistolinkr · lead',
+      title: 'Keep one direction through all of it',
+      body: 'One lead sets the direction and keeps every workstream moving, so planning, building and operations stay a single flow from the first note to the retro.',
+    },
+  ] as { part: MarkPart; who: string; title: string; body: string }[],
+};
+
+export const taste = {
+  label: 'Taste',
+  title: 'The look we are after.',
+  // set large; each word lights up as the paragraph crosses the screen
+  say: 'We draw in lines before we fill anything in. Type stays small, except for one large sentence. Color is used once, where it means something. Nothing moves unless it shows you what changed.',
+  specs: [
+    { id: 'line', title: 'Line before fill', body: 'The mark is drawn as an outline. A part fills in only when the page is talking about it.' },
+    { id: 'type', title: 'Four type sizes', body: 'Switzer for Latin and Pretendard for Hangul, in four sizes across the whole page.' },
+    { id: 'color', title: 'One page, six colorways', body: 'Every section reads the same few tokens, so one line of data recolors the site. Pick one.' },
+    { id: 'motion', title: 'Motion that reports a change', body: 'Only position and opacity move, on one ease-out curve. Ask your system for less motion and it stops.' },
   ],
 };
 
-export const team = {
-  eyebrow: 'team',
-  title: 'one lead, two teams.',
-  body: 'Each team owns one part of the mark, and every piece of work passes through all three.',
-  alpha: {
-    kicker: 'top arc · operations',
-    name: 'alpha',
-    body: 'Handles design, planning, and feedback (bug finding and issues), and keeps day-to-day operations running. It is where work starts and where it comes back to at the end.',
-    items: [
-      { term: 'design', note: 'making the experience clear' },
-      { term: 'planning', note: 'giving work a shape and an order' },
-      { term: 'feedback', note: 'finding bugs and surfacing issues' },
-    ],
+export const made = {
+  label: 'Made',
+  feature: {
+    name: 'regiontype.com',
+    kind: 'Web game',
+    status: 'Live',
+    desc: 'A typing game that teaches Seoul place names. Press play to try it here.',
+    href: 'https://regiontype.com',
   },
-  lens: {
-    kicker: 'the lens · lead',
-    name: 'pistolinkr',
-    body: 'Lead · PM · cross-functional. Where the two arcs cross, sets the direction and keeps every workstream moving. Leads the delta team directly.',
-    items: ['owns direction', 'moves every workstream', 'direct command → delta'],
-  },
-  delta: {
-    kicker: 'bottom arc · product',
-    name: 'delta',
-    body: 'Handles service, frontend, backend, and security. Makes what was designed actually run, and reports directly to pistolinkr.',
-    items: [
-      { term: 'service', note: 'connecting the product to its purpose' },
-      { term: 'frontend · backend', note: 'building the screen and what is behind it' },
-      { term: 'secure', note: 'taking another look through a security lens' },
-    ],
-  },
+  // src: the same page served from this site, shown live as a miniature
+  tools: [
+    {
+      name: 'Untitledboard',
+      kind: 'Team board',
+      status: 'In daily use',
+      desc: 'One board for the links, boards and packages our team shares. It works offline.',
+      href: 'https://gdotgear.services/untitledboard/',
+      src: '/untitledboard/',
+    },
+    {
+      name: 'Companior',
+      kind: 'Folder compare',
+      status: 'In daily use',
+      desc: 'Compares your folder with the team workspace and lists the files that differ. File contents stay on your computer.',
+      href: 'https://companior.gdotgear.services/',
+      src: '/companior/',
+    },
+  ],
+  rows: [
+    { name: 'regiontype for Mac', kind: 'macOS app', status: 'In progress' },
+    { name: 'minimetrotype', kind: 'Typing game', status: 'Experiment' },
+    { name: 'reportal', kind: 'Chrome extension for the school portal', status: 'Experiment' },
+  ],
 };
 
-export const process = {
-  eyebrow: 'process',
-  title: ['top, cross,', 'bottom, back.'],
-  body: 'A piece of work starts in the top arc, crosses the lens into the bottom arc, then comes back up and wraps up in the lens.',
-  // part: which part of the mark is lit; handoff: show the arc glyph on the bar
-  steps: [
-    { n: '01', title: 'intake & planning', desc: 'Define the work and plan what comes next.', who: 'alpha', part: 'T', handoff: false },
-    { n: '02', title: 'design', desc: 'Make the shape of the experience clear before building.', who: 'alpha', part: 'T', handoff: false },
-    { n: '03', title: 'build', desc: 'Frontend · backend. Connect screens to implementation.', who: 'delta', part: 'B', handoff: true },
-    { n: '04', title: 'secure review', desc: 'Review from a security point of view.', who: 'delta', part: 'B', handoff: false },
-    { n: '05', title: 'qa & bug finding', desc: 'Find issues and hand them back to the team.', who: 'alpha', part: 'T', handoff: true },
-    { n: '06', title: 'ship & retro', desc: 'Close the cycle and look back.', who: 'pistolinkr', part: 'C', handoff: true },
-  ] as { n: string; title: string; desc: string; who: string; part: MarkPart; handoff: boolean }[],
-};
-
-// status: done / exp = quiet dot + text, prog = tonal pill, plan = outline pill
-export type StatusKind = 'done' | 'exp' | 'prog' | 'plan';
-export interface Status { kind: StatusKind; label: string }
-
-export const work = {
-  eyebrow: 'work',
-  title: 'things we make.',
+export const next = {
+  label: 'Next',
+  title: 'Things we want to do next.',
+  body: 'A wish list in rough order. None of it has a date.',
   items: [
-    { name: 'regiontype.com', tags: ['regiontype.com', 'web game', 'typing · seoul'], href: 'https://regiontype.com', embed: true, desc: 'A web game that teaches Seoul place names through typing.', statuses: [{ kind: 'done', label: 'live' }, { kind: 'plan', label: 'marketing prep' }] },
-    { name: 'regiontype for mac', tags: ['macos', 'app', 'typing · seoul'], href: '', desc: 'A macOS app.', statuses: [{ kind: 'prog', label: 'in progress' }] },
-    { name: 'minimetrotype', tags: ['web', 'game', 'experiment'], href: '', desc: 'A typing game experiment.', statuses: [{ kind: 'exp', label: 'experiment' }] },
-    { name: 'reportal', tags: ['chrome', 'extension', 'school portal'], href: '', desc: 'A Chrome extension that restyles the school portal.', statuses: [{ kind: 'exp', label: 'experiment' }] },
-  ] as { name: string; tags: string[]; href: string; embed?: boolean; desc: string; statuses: Status[] }[],
-};
-
-export const log = {
-  eyebrow: 'log · lately',
-  title: 'lately.',
-  body: 'Recent news picked from the work log. The lit part of the mark is the team that did the work.',
-  // part 'N' = nothing lit (planned)
-  entries: [
-    { date: '10.06.26', title: 'auth token rotation — rollout', team: 'delta · secure', part: 'B' },
-    { date: '10.03.26', title: 'landing page rebuild', team: 'delta · frontend', part: 'B' },
-    { date: '10.01.26', title: 'cycle 09 retro & scope lock', team: 'pistolinkr', part: 'C' },
-    { date: '09.26.26', title: 'design system — color tokens', team: 'alpha · design', part: 'T' },
-    { date: '09.19.26', title: 'bug sweep #412—#437', team: 'alpha · feedback', part: 'T' },
-    { date: '[date]', title: 'next: start regiontype marketing', team: '[team]', part: 'N' },
-  ] as { date: string; title: string; team: string; part: MarkPart | 'N' }[],
+    { title: 'Finish regiontype for Mac', body: 'The Seoul typing game as a macOS app. It is in progress now.', tags: 'macOS · in progress' },
+    { title: 'Tell people about regiontype', body: 'regiontype.com is live and its marketing has not started. That is the next entry on our work log.', tags: 'Marketing · planned' },
+    { title: 'Make minimetrotype a full game', body: 'Today it is a typing-game experiment. We want to find out whether it holds up as a game of its own.', tags: 'Web game · experiment' },
+    { title: 'Take reportal out of the experiment stage', body: 'A Chrome extension that restyles the school portal. We want it stable enough for people outside the team to install.', tags: 'Chrome extension · experiment' },
+    { title: 'Open our own tools to other teams', body: 'Untitledboard and Companior were built for our own team. We would like to see whether they work for a team that is not us.', tags: 'Untitledboard · Companior' },
+    { title: 'Work with people outside the team', body: 'Collaboration, interviews, hiring and feedback are all welcome. Bring an idea, a question or a problem worth solving.', tags: 'Open now' },
+  ],
 };
 
 export const contact = {
-  eyebrow: 'contact',
-  title: 'let’s cross paths.',
-  body: 'Collaboration, interviews, hiring, feedback. An idea, a question, or a problem worth solving: bring it.',
-  primary: {
-    label: 'g@gearservicevanguard.com',
-    href: 'mailto:g@gearservicevanguard.com',
-  },
-  secondary: [
-    { label: '[instagram]', href: null },
-    { label: '[github]', href: 'https://github.com/g-gearservice' },
-  ] as { label: string; href: string | null }[],
-};
-
-export const footer = {
-  nav: [
-    { href: '#anatomy', label: 'anatomy' },
-    { href: '#process', label: 'process' },
-    { href: '#log', label: 'log' },
-    { href: null, label: '[instagram]' }, // placeholder until real links exist
-    { href: null, label: '[github]' },
-    { href: '#top', label: 'back to top ↑' },
-  ] as { href: string | null; label: string }[],
+  label: 'Contact',
+  title: 'Let’s cross paths.',
+  body: 'Collaboration, interviews, hiring, feedback. One address reaches the whole team.',
+  email: 'g@gearservicevanguard.com',
+  github: { label: 'g-gearservice', href: 'https://github.com/g-gearservice' },
 };
