@@ -12,7 +12,7 @@ import CompaniorMark from '../../components/CompaniorMark.astro';
     <meta name="color-scheme" content="light" />
     <meta name="theme-color" content="#ffffff" />
     <title>Companior · 팀 워크스페이스와 내 폴더를 항상 비교하는 앱</title>
-    <meta name="description" content="Companior는 정해 둔 폴더를 Vanguard 팀 기준과 계속 견주고, 달라진 파일을 바로 알려 줍니다. 파일 내용은 컴퓨터를 떠나지 않아요." />
+    <meta name="description" content="Companior는 정해 둔 폴더를 Vanguard 팀 기준과 계속 견주고, 달라진 파일을 바로 알려 주고, 팀 파일을 내 폴더로 받아 줍니다." />
     <meta property="og:type" content="website" />
     <meta property="og:title" content="Companior" />
     <meta property="og:description" content="팀 워크스페이스와 내 폴더를 항상 비교하는 앱." />
@@ -45,7 +45,7 @@ import CompaniorMark from '../../components/CompaniorMark.astro';
           <button type="button" class="pill dark" data-install>Companior 받기</button>
           <a class="pill soft" href="app/">웹에서 열기</a>
         </div>
-        <p class="fact">파일 내용은 컴퓨터를 떠나지 않아요. 올라가는 건 파일 경로, 크기, 수정 시각, SHA-256 지문뿐이에요.</p>
+        <p class="fact">비교에는 파일 경로, 크기, 수정 시각, SHA-256 지문만 써요. 파일 내용은 팀 기준으로 올릴 때만 팀 서버에 저장돼요.</p>
 
         <div class="stage">
           <div class="win" role="img" aria-label="Companior 앱 화면: brand-kit 폴더에서 파일 3개가 팀 기준과 다르다고 알려 주는 모습">
@@ -85,7 +85,7 @@ import CompaniorMark from '../../components/CompaniorMark.astro';
           <article class="card">
             <div class="frag f-badge" aria-hidden="true"><span class="f-app"><img src="icon-192.png" alt="" width="72" height="72" /><em>3</em></span></div>
             <h3>계속 비교합니다</h3>
-            <p>앱이 열려 있는 동안 파일이 바뀌면 늦어도 30초 안에 다시 견주고, 다른 파일 수를 Dock 아이콘에 띄웁니다.</p>
+            <p>앱이 열려 있는 동안 파일이 바뀌는 순간 다시 견주고, 다른 파일 수를 Dock 아이콘에 띄웁니다. 팀원이 어느 파일에서 어긋났는지도 바로 보입니다.</p>
           </article>
           <article class="card">
             <div class="frag f-rows" aria-hidden="true">
@@ -94,7 +94,7 @@ import CompaniorMark from '../../components/CompaniorMark.astro';
               <span><b class="tag g">같음</b><small>125개</small></span>
             </div>
             <h3>기준을 맞춥니다</h3>
-            <p>어느 파일이 다르고 어느 쪽이 최근인지 봅니다. 내 폴더가 맞으면 팀 기준으로 올리고, 아니면 내 폴더를 고칩니다.</p>
+            <p>어느 파일이 다르고 어느 쪽이 최근인지 봅니다. 내 폴더가 맞으면 팀 기준으로 올리고, 아니면 팀 파일을 내 폴더로 받습니다.</p>
           </article>
         </div>
       </section>
