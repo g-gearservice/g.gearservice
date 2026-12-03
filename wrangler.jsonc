@@ -17,7 +17,14 @@
 			"id": "5fefb1dc631b42dfab5bf77c77f40b60"
 		}
 	],
-	// the team's live room (chat, who's online, compare status): worker/room.js
+	// Companior file contents, one object per file fingerprint
+	"r2_buckets": [
+		{
+			"binding": "FILES",
+			"bucket_name": "companior-files"
+		}
+	],
+	// the team's live room (chat, who's online, compare status, index of stored files): worker/room.js
 	"durable_objects": {
 		"bindings": [
 			{

@@ -5,7 +5,10 @@
 //                              (an entry, or { id, del: true, up }); the newer `up` wins. Replies with the workspace.
 //   GET  /api/folders          Companior: the folders the team keeps compared (name, who set the baseline, when).
 //   GET|PUT|DELETE /api/folders/:id   One folder's baseline: { name, by, files: { path: [size, mtime, hash] } }.
-//                              Only paths, sizes, times and hashes are stored. File contents never arrive here.
+//                              Paths, sizes, times and hashes; the contents go to /api/files.
+//   POST /api/files            Companior: { hashes } -> { missing }: which fingerprints the file store doesn't hold yet.
+//   GET|PUT /api/files/:hash   One file's contents in R2, stored under its fingerprint (the first 32 hex of its SHA-256).
+//                              Sent when a member publishes a baseline, fetched when a member receives the team's files.
 //   GET  /api/live             Companior: WebSocket into the team room (worker/room.js): chat, who's online,
 //                              each member's compare result. The team key goes in the first message.
 //
@@ -48,11 +51,12 @@ async function companior(req, env, url) {
 
 async function api(req, env, url, ctx) {
   const folder = url.pathname.match(/^\/api\/folders(?:\/([a-z0-9]{6,16}))?$/);
-  if (url.pathname !== '/api/board' && !folder) return json({ error: 'not found' }, 404);
+  const file = url.pathname.match(/^\/api\/files(?:\/([0-9a-f]{32}))?$/);
+  if (url.pathname !== '/api/board' && !folder && !file) return json({ error: 'not found' }, 404);
   if (!env.BOARD_KEY) return json({ error: 'api is off' }, 503);
   if (!(await sameKey(req.headers.get('x-board-key') || '', env.BOARD_KEY))) return json({ error: 'bad key' }, 401);
-  if (Number(req.headers.get('content-length')) > 8_000_000) return json({ error: 'too large' }, 413);
-  return folder ? folders(req, env, folder[1], ctx) : board(req, env);
+  if (Number(req.headers.get('content-length')) > (file && file[1] ? FILE_MAX : 8_000_000)) return json({ error: 'too large' }, 413);
+  return file ? files(req, env, file[1]) : folder ? folders(req, env, folder[1], ctx) : board(req, env);
 }
 
 // ---- Untitledboard ----
@@ -140,6 +144,36 @@ async function folders(req, env, id, ctx) {
     await env.BOARD.put('folders', JSON.stringify((await list()).filter((f) => f.id !== id)));
     await env.BOARD.delete('folder:' + id);
     ctx.waitUntil(notify(env, { gone: id }));
+    return json({ ok: true });
+  }
+  return json({ error: 'method not allowed' }, 405);
+}
+
+// ---- Companior file store ----
+// R2 holds each file once, under its fingerprint; the room (a Durable Object) keeps the index of what is stored.
+// The Worker never checks that the bytes match the fingerprint (hashing 64MB would blow the CPU limit): the app
+// re-hashes what it downloads and refuses anything that doesn't match, so a bad upload can't reach a folder.
+const FILE_MAX = 64 * 2 ** 20; // one file; the app fingerprints only parts of anything bigger, so it can't be stored by hash
+const STORE_MAX = 9 * 2 ** 30; // all files: stop before R2's free 10GB
+
+async function files(req, env, hash) {
+  const index = (body) => room(env).fetch('https://room/blobs', { method: 'POST', body: JSON.stringify(body) }).then((r) => r.json());
+  if (!hash) {
+    if (req.method !== 'POST') return json({ error: 'method not allowed' }, 405);
+    const body = await req.json().catch(() => null);
+    const ok = body && Array.isArray(body.hashes) && body.hashes.length <= MAX_FILES && body.hashes.every((h) => typeof h === 'string' && /^[0-9a-f]{32}$/.test(h));
+    return ok ? json(await index({ has: body.hashes })) : json({ error: 'bad body' }, 400);
+  }
+  if (req.method === 'GET') {
+    const o = await env.FILES.get(hash);
+    return o ? new Response(o.body, { headers: { 'content-type': 'application/octet-stream', 'content-length': o.size, 'cache-control': 'private, max-age=31536000, immutable' } }) : json({ error: 'not found' }, 404);
+  }
+  if (req.method === 'PUT') {
+    const { missing, used } = await index({ has: [hash] });
+    if (!missing.length) return json({ ok: true });
+    if (used + Number(req.headers.get('content-length')) > STORE_MAX) return json({ error: 'store full' }, 507);
+    const o = await env.FILES.put(hash, req.body ?? ''); // null body = an empty file
+    await index({ add: [hash, o.size] });
     return json({ ok: true });
   }
   return json({ error: 'method not allowed' }, 405);
