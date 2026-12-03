@@ -1,102 +1,52 @@
 ---
-// The frame (mecha-xyz.webflow.io): a sticky left column - the wordmark, the mark as a line drawing that fills in the
-// part (team) on screen, and an index of the current chapter only: its name, then its numbered scenes - boxed chapter
-// tabs top right with the current one filled, and one accent block fixed bottom right as the only call to action.
+// One line that sticks under the wordmark: the mark (back to top), the five sections each on its own column line, and
+// the time in Seoul. It is a translucent layer over the page, and takes the colours of whichever section is under it.
 import Mark from './Mark.astro';
-import Wordmark from './Wordmark.astro';
-import { nav, work, anatomy } from '../data/content';
-
-const slug = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, '-');
-const scenes: Record<string, { id: string; label: string }[]> = {
-  work: [...work.items.map((w) => ({ id: slug(w.name), label: w.name })), { id: 'anatomy', label: anatomy.title.replace(/\.$/, '') }],
-  team: [{ id: 'alpha', label: 'alpha' }, { id: 'lens', label: 'pistolinkr' }, { id: 'delta', label: 'delta' }],
-  log: [{ id: 'lately', label: 'lately' }],
-  contact: [{ id: 'write', label: 'send a message' }],
-};
-const roman = ['I', 'II', 'III', 'IV'];
+import { nav } from '../data/content';
 ---
-<aside class="side" data-part="none" data-chapter="work">
-  <a class="logo" href="#top" aria-label="g.gearservice, back to top"><Wordmark /></a>
-  <Mark wire lit="none" split class="side__mark" label="The g.gearservice mark, drawn in line" />
-  <nav class="index" aria-label="Chapter">
-    {nav.map((c, ci) => {
-      const id = c.href.slice(1);
-      return (
-        <ol class="rows" role="list" data-for={id} hidden={ci > 0}>
-          <li class="row"><a class="label head" href={c.href}><span>{roman[ci]}</span><span>{c.label}</span></a></li>
-          {scenes[id].map((sc, i) => <li class="row"><a class="label" href={`#${sc.id}`} data-scene-link><span>{String(i + 1).padStart(2, '0')}</span><span>{sc.label}</span></a></li>)}
-        </ol>
-      );
-    })}
+<header class="bar lined" data-bar>
+  <nav class="g" aria-label="Sections">
+    <a class="home" href="#top" aria-label="g.gearservice, back to top"><Mark lit="all" /></a>
+    {nav.map((n) => <a class="tab" href={n.href} style={`--c:${n.col}`} data-tab><span class="u">{n.label}</span></a>)}
+    <p class="clock label" aria-label="Time in Seoul">Seoul <span data-clock>--:--</span></p>
   </nav>
-  <p class="label side__foot"><span>Seoul, KR</span><span data-clock>--:--</span></p>
-
-  <nav class="tabs" aria-label="Chapters">
-    {nav.map((n) => <a class:list={['tab', n.href === '#contact' && 'tab--contact']} href={n.href} data-tab>{n.label}</a>)}
-  </nav>
-  <a class="cta" href="#contact"><span>Let’s cross paths</span><span aria-hidden="true">↗</span></a>
-</aside>
+</header>
 <script>
-  // Seoul time for the foot of the column; one tick a minute is enough for HH:MM
+  // Seoul time; one tick a minute is enough for HH:MM
   const clocks = document.querySelectorAll<HTMLElement>('[data-clock]');
   const fmt = new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Seoul', hour: '2-digit', minute: '2-digit' });
   const tick = () => clocks.forEach((c) => (c.textContent = fmt.format(new Date())));
   tick();
   setTimeout(() => { tick(); setInterval(tick, 60_000); }, 60_000 - (Date.now() % 60_000));
 
-  // what crosses the middle of the screen: a chapter swaps the index to its own scenes and fills its tab; a scene marks
-  // its index row current; anything that belongs to one team ([data-part]) fills that part of the side mark in
-  const side = document.querySelector<HTMLElement>('.side')!;
-  const current = (els: NodeListOf<HTMLAnchorElement>, id: string) =>
-    els.forEach((a) => a.getAttribute('href') === `#${id}` ? a.setAttribute('aria-current', 'true') : a.removeAttribute('aria-current'));
+  // whatever section sits under the bar: its tab is marked current, and the bar takes its ground (.invert or not)
+  const bar = document.querySelector<HTMLElement>('[data-bar]')!;
+  const tabs = bar.querySelectorAll<HTMLAnchorElement>('[data-tab]');
   const io = new IntersectionObserver((es) => es.forEach((e) => {
     if (!e.isIntersecting) return;
-    const t = e.target as HTMLElement;
-    if (t.dataset.chapter) {
-      side.dataset.chapter = document.documentElement.dataset.at = t.dataset.chapter;
-      side.querySelectorAll<HTMLElement>('[data-for]').forEach((l) => (l.hidden = l.dataset.for !== t.dataset.chapter));
-      current(side.querySelectorAll('[data-tab]'), t.dataset.chapter);
-    }
-    if (t.dataset.scene) current(side.querySelectorAll('[data-scene-link]'), t.dataset.scene);
-    side.dataset.part = t.dataset.part ?? (t.dataset.chapter || t.dataset.scene ? 'none' : side.dataset.part);
-  }), { rootMargin: '-50% 0px -50% 0px' });
-  document.querySelectorAll('main [data-chapter], main [data-scene], main [data-part]').forEach((el) => io.observe(el));
+    bar.classList.toggle('invert', e.target.classList.contains('invert'));
+    tabs.forEach((a) => a.getAttribute('href') === `#${e.target.id}` ? a.setAttribute('aria-current', 'true') : a.removeAttribute('aria-current'));
+  }), { rootMargin: '-1px 0px -97% 0px' });
+  document.querySelectorAll('main > section, .page > footer').forEach((el) => io.observe(el));
 </script>
 <style>
-  .side { position: sticky; top: 0; z-index: 10; align-self: start; grid-row: 1 / span 2; height: 100svh; display: flex; flex-direction: column; gap: 40px; padding: var(--pad) var(--pad-x); border-right: 1px solid var(--line); background: var(--bg); }
-  .logo { align-self: flex-start; }
-  .logo :global([data-wordmark]) { height: 22px !important; }
+  .bar { position: sticky; top: 0; z-index: 20; height: var(--nav-h); background-color: color-mix(in srgb, var(--bg) 76%, transparent); backdrop-filter: blur(14px) saturate(1.4); -webkit-backdrop-filter: blur(14px) saturate(1.4); transition: background-color 250ms ease, color 250ms ease; }
+  nav { height: 100%; align-items: center; font-size: var(--fs-label); }
+  nav > * { grid-row: 1; }
+  .home { grid-column: 1; display: flex; align-items: center; height: 100%; }
+  .home :global(svg) { width: 34px; height: auto; overflow: visible; transition: transform 160ms var(--ease-out); }
+  .home:active :global(svg) { transform: scale(0.94); }
+  .tab { grid-column: var(--c); display: flex; align-items: center; height: 100%; color: var(--soft); transition: color 150ms ease; }
+  .tab[aria-current] { color: var(--fg); }
+  .tab[aria-current] .u { background-size: 100% 1px; }
+  @media (hover: hover) and (pointer: fine) { .tab:hover { color: var(--fg); } }
+  .clock { grid-column: 7; font-variant-numeric: tabular-nums; }
 
-  .index ol { animation: in 400ms var(--ease-out); }
-  @keyframes in { from { opacity: 0; transform: translateY(6px); } }
-  .index .head { color: var(--fg); }
-  .index a { display: grid; grid-template-columns: 40px 1fr auto; padding: 6px 0; transition: color 150ms ease; }
-  .index a::after { content: ''; width: 5px; height: 5px; align-self: center; background: currentColor; opacity: 0; transition: opacity 150ms ease; }
-  .index a[aria-current], .index a:hover { color: var(--fg); text-decoration: none !important; }
-  .index a[aria-current]::after { opacity: 1; }
-
-  .side :global(.side__mark) { width: 72%; margin-block: 24px 8px; height: auto; overflow: visible; --wire: 3px; }
-  .side :global([data-mark-part]) { transition: opacity 300ms var(--ease-out); }
-  .side[data-part='T'] :global([data-mark-part='T']), .side[data-part='C'] :global([data-mark-part='C']), .side[data-part='B'] :global([data-mark-part='B']) { opacity: 1; }
-  .side__foot { margin-top: auto; display: flex; justify-content: space-between; font-variant-numeric: tabular-nums; }
-
-  /* boxed tabs, touching, the current one filled */
-  .tabs { position: fixed; top: var(--pad); right: var(--pad-x); display: flex; }
-  .tab { height: var(--tab); display: inline-flex; align-items: center; padding: 0 8px; margin-left: -1px; border: 1px solid var(--fg); background: var(--bg); font-size: var(--fs-label); text-transform: uppercase; letter-spacing: 0.02em; transition: background-color 150ms ease, color 150ms ease; }
-  .tab:hover, .tab[aria-current] { background: var(--fg); color: var(--bg); }
-
-  /* the one accent: a block fixed bottom right; it steps aside once Contact itself is on screen */
-  .cta { position: fixed; right: var(--pad-x); bottom: var(--pad); width: 240px; height: 72px; display: flex; justify-content: space-between; padding: 10px 12px; background: var(--accent); color: var(--on-accent); transition: opacity 300ms var(--ease-out), translate 300ms var(--ease-out), filter 150ms ease; }
-  .cta span:first-child { align-self: flex-end; }
-  .cta:hover { filter: brightness(1.12); }
-  :global(html[data-at='contact']) .cta { opacity: 0; translate: 0 12px; pointer-events: none; }
-
-  @media (max-width: 900px) {
-    .side { height: auto; flex-direction: row; align-items: center; justify-content: space-between; gap: 12px; padding-block: 12px; border-right: 0; border-bottom: 1px solid var(--line); }
-    .logo :global([data-wordmark]) { height: 15px !important; }
-    .index, .side :global(.side__mark), .side__foot, .tab--contact { display: none; }
-    .tabs { position: static; }
-    .cta { width: 168px; height: 56px; }
+  @media (max-width: 760px) {
+    nav { display: flex; justify-content: space-between; gap: 4px; }
+    .home :global(svg) { width: 28px; }
+    .clock { display: none; }
   }
-  @media (prefers-reduced-motion: reduce) { .cta { transition: none; } }
+  @media (prefers-reduced-transparency: reduce) { .bar { background-color: var(--bg); backdrop-filter: none; -webkit-backdrop-filter: none; } }
+  @media (prefers-reduced-motion: reduce) { .bar { transition: none; } }
 </style>

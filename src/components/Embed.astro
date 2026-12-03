@@ -1,0 +1,57 @@
+---
+// A live site you can play in place. It waits blurred behind a play button; play lifts the blur and hands it the
+// pointer, pause puts it back under. While the pointer is over the playing site the page scroll holds still (motion.ts).
+interface Props { name: string; href: string }
+const { name, href } = Astro.props;
+---
+<div class="embed">
+  <iframe title={`${name}, live`} src={href} referrerpolicy="no-referrer" loading="lazy"></iframe>
+  <div class="edge" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i></div>
+  <button type="button" class="ctl ctl--play" data-play><svg viewBox="0 0 10 12" aria-hidden="true"><path d="M0 0 10 6 0 12Z" /></svg>Play {name}</button>
+  <button type="button" class="ctl ctl--pause" data-pause><svg viewBox="0 0 10 12" aria-hidden="true"><path d="M0 0h3.5v12H0zM6.5 0H10v12H6.5z" /></svg>Pause</button>
+</div>
+<script>
+  document.querySelectorAll<HTMLElement>('.embed').forEach((screen) => {
+    const frame = screen.querySelector('iframe')!;
+    frame.inert = true;
+    const lock = (on: boolean) => dispatchEvent(new CustomEvent('scrolllock', { detail: on }));
+    screen.addEventListener('pointerenter', (e) => { if (e.pointerType !== 'touch' && !frame.inert) lock(true); });
+    screen.addEventListener('pointerleave', () => lock(false));
+    const play = (on: boolean) => {
+      frame.inert = !on;
+      lock(on && screen.matches(':hover'));
+      screen.classList.toggle('is-playing', on);
+      screen.querySelector<HTMLButtonElement>(on ? '[data-pause]' : '[data-play]')!.focus({ preventScroll: true });
+    };
+    screen.querySelector('[data-play]')!.addEventListener('click', () => play(true));
+    screen.querySelector('[data-pause]')!.addEventListener('click', () => play(false));
+  });
+</script>
+<style>
+  .embed { position: relative; overflow: hidden; border: 1px solid var(--line); }
+  iframe { display: block; width: 100%; height: clamp(420px, 72svh, 780px); border: 0; background: var(--line); transition: filter 400ms var(--ease-out), scale 400ms var(--ease-out); }
+  /* idle: the site sits blurred under the play button (scaled so the blur's soft edge stays outside the clip) */
+  .embed:not(.is-playing) iframe { filter: blur(4px); scale: 1.02; pointer-events: none; }
+  /* a blur run round the inside of the panel: six layers, each one blur strength masked to its band of all four edges */
+  .edge { position: absolute; inset: 0; display: grid; pointer-events: none; --w: 134px; } /* ponytail: band width picked by eye, tune here */
+  .edge i { grid-area: 1 / 1; --g: #000 var(--m0), transparent var(--m1); transition: --m0 400ms var(--ease-out), --m1 400ms var(--ease-out);
+    mask: linear-gradient(to right, var(--g)), linear-gradient(to left, var(--g)), linear-gradient(to bottom, var(--g)), linear-gradient(to top, var(--g)); }
+  /* playing: the band pulls in to a thin rim; --m0/--m1 are registered lengths (global.css), so the edges glide */
+  .is-playing .edge { --w: 40px; } /* ponytail: picked by eye, tune here */
+  .edge i:nth-child(1) { backdrop-filter: blur(1px);  --m0: calc(var(--w) * .4); --m1: calc(var(--w) * .6); }
+  .edge i:nth-child(2) { backdrop-filter: blur(2px);  --m0: calc(var(--w) * .3); --m1: calc(var(--w) * .5); }
+  .edge i:nth-child(3) { backdrop-filter: blur(4px);  --m0: calc(var(--w) * .2); --m1: calc(var(--w) * .4); }
+  .edge i:nth-child(4) { backdrop-filter: blur(8px);  --m0: calc(var(--w) * .1); --m1: calc(var(--w) * .3); }
+  .edge i:nth-child(5) { backdrop-filter: blur(16px); --m0: 0px; --m1: calc(var(--w) * .2); }
+  .edge i:nth-child(6) { backdrop-filter: blur(32px); --m0: 0px; --m1: calc(var(--w) * .1); }
+  /* the page's only boxed buttons: outlined, filled on hover, pressed on click */
+  .ctl { display: inline-flex; align-items: center; gap: 10px; min-height: 44px; padding: 0 16px; border: 1px solid var(--fg); background: var(--bg); color: var(--fg); font: inherit; font-size: var(--fs-label); cursor: pointer; transition: background-color 150ms ease, color 150ms ease, transform 160ms var(--ease-out); }
+  @media (hover: hover) and (pointer: fine) { .ctl:hover { background: var(--fg); color: var(--bg); } }
+  .ctl:active { transform: scale(0.97); }
+  .ctl svg { width: 8px; height: 10px; fill: currentColor; }
+  .ctl--play { position: absolute; top: 50%; left: 50%; translate: -50% -50%; }
+  .ctl--pause { position: absolute; top: 12px; right: 12px; }
+  .embed:not(.is-playing) .ctl--pause, .is-playing .ctl--play { display: none; }
+  @media (max-width: 760px) { iframe { height: 62svh; } .edge { --w: 72px; } }
+  @media (prefers-reduced-motion: reduce) { iframe, .edge i, .ctl { transition: none; } }
+</style>

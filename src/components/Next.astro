@@ -1,0 +1,64 @@
+---
+// 04, Next, on the ink: what the team wants to do, as a list that opens one item at a time (native <details> sharing a
+// name). The heading stays put on the left while the list runs down the right.
+import { next } from '../data/content';
+---
+<section id="next" class="lined invert">
+  <div class="g">
+    <div class="aside">
+      <p class="label"><b>04</b>{next.label}</p>
+      <h2 class="display">{next.title}</h2>
+      <p class="muted">{next.body}</p>
+    </div>
+    <div class="list">
+      {next.items.map((it, i) => (
+        <details name="next">
+          <summary>
+            <span class="label n">{String(i + 1).padStart(2, '0')}</span>
+            <h3 class="mid">{it.title}</h3>
+            <span class="plus" aria-hidden="true"></span>
+          </summary>
+          <div class="more">
+            <p>{it.body}</p>
+            <p class="label">{it.tags}</p>
+          </div>
+        </details>
+      ))}
+    </div>
+  </div>
+</section>
+<style>
+  .g { align-items: start; }
+  .aside { grid-column: 1 / span 4; position: sticky; top: calc(var(--nav-h) + 10svh); display: grid; gap: 40px; padding-inline-end: 24px; }
+  .aside .muted { max-width: 30ch; }
+  .list { grid-column: 5 / -1; }
+
+  details { border-top: 1px solid var(--line); }
+  details:last-child { border-bottom: 1px solid var(--line); }
+  summary { display: grid; grid-template-columns: 3.2em 1fr auto; align-items: baseline; gap: 0 8px; padding-block: 22px; cursor: pointer; list-style: none; }
+  summary::-webkit-details-marker { display: none; }
+  summary h3 { transition: transform 250ms var(--ease-out), opacity 200ms ease; }
+  /* a plus that turns into a cross while its item is open */
+  .plus { position: relative; align-self: center; width: 44px; height: 44px; margin-block: -10px; transition: transform 250ms var(--ease-out); }
+  .plus::before, .plus::after { content: ''; position: absolute; top: 50%; left: 50%; width: 13px; height: 1px; margin: -0.5px 0 0 -6.5px; background: currentColor; }
+  .plus::after { transform: rotate(90deg); }
+  details[open] .plus { transform: rotate(45deg); }
+  @media (hover: hover) and (pointer: fine) {
+    summary:hover h3 { transform: translateX(6px); }
+    .list:has(summary:hover) details:not(:hover, [open]) h3 { opacity: 0.45; }
+  }
+  .more { display: grid; gap: 14px; padding: 0 52px 28px calc(3.2em + 8px); }
+  .more p:first-child { max-width: 46ch; color: var(--soft); }
+
+  /* open and close on height where the browser can animate to auto; elsewhere it simply opens */
+  details::details-content { block-size: 0; overflow-y: clip; transition: block-size 300ms var(--ease-out), content-visibility 300ms allow-discrete; }
+  details[open]::details-content { block-size: auto; }
+
+  @media (max-width: 760px) {
+    .aside { grid-column: 1 / -1; position: static; gap: 24px; padding-bottom: 48px; }
+    .list { grid-column: 1 / -1; }
+    summary { grid-template-columns: 2.4em 1fr auto; }
+    .more { padding: 0 44px 24px calc(2.4em + 8px); }
+  }
+  @media (prefers-reduced-motion: reduce) { summary h3, .plus, details::details-content { transition: none; } }
+</style>

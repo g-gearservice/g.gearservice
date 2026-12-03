@@ -1,0 +1,88 @@
+---
+// 02, Taste, on the ink: the four habits as one sentence set large (each word lights up as it crosses the screen),
+// then one row per habit with a working specimen of it - the mark in line, the four type sizes, the six colorways as
+// links that recolor the page, and the page's one easing curve.
+import Mark from './Mark.astro';
+import { taste } from '../data/content';
+import { colorways, routes, type ColorwayKey } from '../data/colorways';
+
+const words = taste.say.split(' ');
+const here = Astro.url.pathname.replace(/^\/|\/$/g, '');
+const current: ColorwayKey = routes[here] ?? routes[''];
+const names: Record<ColorwayKey, string> = { 'paper-black': 'White', 'ink-mist': 'Black', 'ink-green': 'Green', 'ink-amber': 'Yellow', 'red-mist': 'Red and white', 'red-black': 'Red and black' };
+// one swatch per colorway; '' and 'white' are the same one, so the home route stands for it
+const swatches = Object.entries(routes).filter(([path]) => path !== 'white').map(([path, key]) => ({ key, href: `/${path}${path ? '/' : ''}#taste`, ...colorways[key] }));
+---
+<section id="taste" class="lined invert">
+  <div class="g head">
+    <p class="label"><b>02</b>{taste.label}</p>
+    <h2 class="display">{taste.title}</h2>
+    <p class="say mid">{words.map((w, i) => <span style={`--i:${i}`}>{w} </span>)}</p>
+  </div>
+  <ul class="specs">
+    {taste.specs.map((s) => (
+      <li class="g spec">
+        <h3 class="mid">{s.title}</h3>
+        <p class="muted">{s.body}</p>
+        <div class="pic" data-spec={s.id}>
+          {s.id === 'line' && <Mark wire split lit="none" />}
+          {s.id === 'type' && <p class="sizes" aria-hidden="true"><span>Aa</span><span>Aa</span><span>Aa</span><span>Aa</span></p>}
+          {s.id === 'color' && (
+            <p class="swatches">
+              {swatches.map((c) => <a href={c.href} aria-label={`${names[c.key]} colorway`} aria-current={c.key === current ? 'true' : undefined} style={`--a:${c.bg};--b:${c.mark}`}></a>)}
+            </p>
+          )}
+          {s.id === 'motion' && (
+            <svg class="curve" viewBox="-2 -2 104 104" aria-hidden="true"><path d="M0 100H100V0" /><path d="M0 100C23 0 32 0 100 0" /><circle r="3" cy="100" /></svg>
+          )}
+        </div>
+      </li>
+    ))}
+  </ul>
+</section>
+<style>
+  h2 { grid-column: 1 / span 5; }
+  .say { grid-column: 3 / -1; margin-top: clamp(56px, 10svh, 120px); max-width: 26em; view-timeline: --say block; }
+  /* lit by default; where the browser can tie an animation to the scroll, each word starts dim and comes up in turn */
+  @keyframes lit { from { opacity: 0.25; } }
+  @supports (animation-timeline: view()) {
+    @media (prefers-reduced-motion: no-preference) {
+      .say span { animation: lit linear both; animation-timeline: --say; animation-range: cover calc(16% + var(--i) * 1.05%) cover calc(24% + var(--i) * 1.05%); }
+    }
+  }
+
+  .specs { margin-top: var(--sec); }
+  .spec { align-items: start; padding-block: 28px; border-top: 1px solid var(--line); }
+  .spec:last-child { border-bottom: 1px solid var(--line); }
+  h3 { grid-column: 1 / span 4; }
+  .spec > p { grid-column: 5 / span 2; max-width: 36ch; padding-inline-end: 24px; }
+  .pic { grid-column: 7 / span 2; min-height: 96px; display: flex; align-items: center; }
+
+  .pic :global([data-mark]) { width: min(100%, 190px); height: auto; overflow: visible; --wire: 5px; }
+  .pic :global([data-mark-part]) { transition: opacity 300ms var(--ease-out); }
+  .sizes { display: flex; align-items: baseline; gap: 14px; line-height: 1; }
+  .sizes span:nth-child(1) { font-size: var(--fs-label); }
+  .sizes span:nth-child(2) { font-size: var(--fs); }
+  .sizes span:nth-child(3) { font-size: var(--fs-mid); letter-spacing: -0.02em; }
+  .sizes span:nth-child(4) { font-size: var(--fs-display); letter-spacing: -0.035em; }
+  .swatches { display: flex; flex-wrap: wrap; gap: 8px; }
+  .swatches a { position: relative; width: 44px; height: 44px; background: linear-gradient(135deg, var(--a) 50%, var(--b) 50%); border: 1px solid var(--line); transition: transform 160ms var(--ease-out); }
+  .swatches a[aria-current]::after { content: ''; position: absolute; inset: -5px; border: 1px solid var(--fg); }
+  .swatches a:active { transform: scale(0.94); }
+  .curve { width: 96px; height: 96px; overflow: visible; fill: none; stroke: var(--line); stroke-width: 1; }
+  .curve path:nth-child(2) { stroke: var(--fg); stroke-width: 1.5; vector-effect: non-scaling-stroke; }
+  .curve circle { fill: var(--fg); stroke: none; transition: transform 700ms var(--ease-out); }
+  @media (hover: hover) and (pointer: fine) {
+    .spec:hover :global([data-mark-part]) { opacity: 1; }
+    .spec:hover .curve circle { transform: translate(100px, -100px); }
+    .swatches a:hover { transform: translateY(-2px); }
+  }
+
+  @media (max-width: 760px) {
+    h2, .say { grid-column: 1 / -1; }
+    .spec { row-gap: 12px; }
+    h3, .spec > p, .pic { grid-column: 1 / -1; }
+    .sizes span:nth-child(4) { font-size: 64px; }
+  }
+  @media (prefers-reduced-motion: reduce) { .pic :global([data-mark-part]), .curve circle, .swatches a { transition: none; } }
+</style>

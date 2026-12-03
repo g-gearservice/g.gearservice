@@ -1,0 +1,72 @@
+---
+// 01, Direction: one large sentence, then three chapters beside the mark. The mark stays put as a line drawing and
+// fills in the part whose chapter is crossing the middle of the screen - which is also all the page says about who
+// does what.
+import Mark from './Mark.astro';
+import { direction } from '../data/content';
+const total = String(direction.chapters.length).padStart(2, '0');
+---
+<section id="direction" class="lined">
+  <div class="g head">
+    <p class="label"><b>01</b>{direction.label}</p>
+    <h2 class="display">{direction.title.map((l) => <span>{l}</span>)}</h2>
+  </div>
+  <div class="g chapters" data-chapters data-part={direction.chapters[0].part}>
+    <div class="stage">
+      <Mark wire split lit="none" label="The mark, with the part for this chapter filled in" />
+      <p class="label count"><b data-count>01</b>/ {total}</p>
+    </div>
+    <ol>
+      {direction.chapters.map((c, i) => (
+        <li class:list={[i === 0 && 'is-on']} data-part={c.part} data-n={String(i + 1).padStart(2, '0')}>
+          <p class="label">{c.who}</p>
+          <h3 class="mid">{c.title}</h3>
+          <p class="body muted">{c.body}</p>
+        </li>
+      ))}
+    </ol>
+  </div>
+</section>
+<script>
+  // the chapter crossing a line 60% down the screen is the current one: its part of the mark fills in, the counter follows
+  document.querySelectorAll<HTMLElement>('[data-chapters]').forEach((box) => {
+    const count = box.querySelector<HTMLElement>('[data-count]')!;
+    const items = box.querySelectorAll<HTMLElement>('li');
+    const io = new IntersectionObserver((es) => es.forEach((e) => {
+      if (!e.isIntersecting) return;
+      const li = e.target as HTMLElement;
+      items.forEach((x) => x.classList.toggle('is-on', x === li));
+      box.dataset.part = li.dataset.part;
+      count.textContent = li.dataset.n!;
+    }), { rootMargin: '-60% 0px -40% 0px' });
+    items.forEach((li) => io.observe(li));
+    box.dataset.live = '';
+  });
+</script>
+<style>
+  h2 { grid-column: 1 / span 5; display: grid; justify-items: end; text-align: right; }
+  .chapters { margin-top: var(--sec); align-items: start; }
+  .stage { grid-column: 1 / span 4; position: sticky; top: calc(var(--nav-h) + 14svh); display: grid; gap: 28px; }
+  .stage :global(svg) { width: 84%; height: auto; overflow: visible; --wire: 3px; }
+  .stage :global([data-mark-part]) { transition: opacity 300ms var(--ease-out); }
+  .chapters[data-part='T'] :global([data-mark-part='T']), .chapters[data-part='C'] :global([data-mark-part='C']), .chapters[data-part='B'] :global([data-mark-part='B']) { opacity: 1; }
+  ol { grid-column: 5 / -1; }
+  li { min-height: 68svh; display: grid; align-content: start; gap: 18px; padding-top: 20px; border-top: 1px solid var(--line); transition: border-color 300ms ease; }
+  li:last-child { min-height: 44svh; }
+  h3 { max-width: 15em; text-wrap: balance; transition: color 300ms ease; }
+  .body { max-width: 44ch; }
+  /* only once the script is watching: the chapter on the middle line is the dark one, the others step back to grey
+     (still readable: --soft holds 4.5:1) */
+  .chapters[data-live] li.is-on { border-top-color: var(--fg); }
+  .chapters[data-live] li:not(.is-on) h3 { color: var(--soft); }
+
+  @media (max-width: 760px) {
+    h2 { grid-column: 1 / -1; }
+    .stage { grid-column: 1 / -1; top: var(--nav-h); z-index: 1; grid-template-columns: 1fr auto; align-items: end; gap: 12px; padding-block: 16px; background: var(--bg); border-bottom: 1px solid var(--line); }
+    .stage :global(svg) { width: 62%; --wire: 5px; }
+    ol { grid-column: 1 / -1; }
+    li { min-height: 44svh; border-top: 0; padding-top: 28px; }
+    li:last-child { min-height: 0; }
+  }
+  @media (prefers-reduced-motion: reduce) { .stage :global([data-mark-part]) { transition-duration: 1ms; } }
+</style>

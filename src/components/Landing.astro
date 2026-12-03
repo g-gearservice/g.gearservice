@@ -1,23 +1,37 @@
 ---
-// One page, six colorways: sections read CSS vars only. The header is the sticky left column; main and footer run down the
-// right (global.css .page). Scenes follow mecha-xyz.webflow.io: the hero, then four chapters - Work (one scene per
-// project, closing on the team's thesis), Team, Log, Contact.
+// One page, six colorways: sections read CSS vars only. Top to bottom: the wordmark across the full width, a one-line
+// header that sticks under it, then the hero and five sections - Direction (where the team is heading), Taste (what it
+// thinks looks right), Made (what it has made), Next (what it wants to do) and Contact - and the wordmark again.
+import Wordmark from './Wordmark.astro';
 import Header from './Header.astro';
 import Hero from './Hero.astro';
-import Work from './Work.astro';
-import Team from './Team.astro';
-import Log from './Log.astro';
+import Direction from './Direction.astro';
+import Taste from './Taste.astro';
+import Made from './Made.astro';
+import Next from './Next.astro';
 import Contact from './Contact.astro';
 import Footer from './Footer.astro';
 ---
-<div class="page" id="top">
+<div class="page">
+  <a class="skip" href="#main">Skip to the content</a>
+  <h1 class="brand lined" id="top"><span class="brand__clip"><Wordmark /></span><span class="sr">, a product team in Seoul</span></h1>
   <Header />
-  <main>
+  <main id="main">
     <Hero />
-    <Work />
-    <Team />
-    <Log />
+    <Direction />
+    <Taste />
+    <Made />
+    <Next />
     <Contact />
   </main>
   <Footer />
 </div>
+<style>
+  /* the wordmark at full width; --brand-h is its height, so the hero can end exactly on the first screen */
+  .page { --brand-h: calc((100vw - 2 * var(--pad-x)) * 142 / 875 + 2 * var(--pad)); }
+  .brand { padding-block: var(--pad); }
+  .brand__clip { display: block; overflow: hidden; }
+  .brand :global([data-wordmark]) { display: block !important; width: 100% !important; height: auto !important; animation: rise 1000ms var(--ease-out) backwards; }
+  :global(.no-intro) .brand :global([data-wordmark]) { animation: none; }
+  @media (prefers-reduced-motion: reduce) { .brand :global([data-wordmark]) { animation: none; } }
+</style>

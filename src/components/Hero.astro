@@ -1,19 +1,36 @@
 ---
-// The opening, as mecha-xyz.webflow.io's: pill tags joined by rules, one statement sentence, and the mark as a big line
-// drawing. Nothing else - the facts live in the chapters.
+// The first screen under the wordmark and the header: the brand line small on the left, what the team is on the right,
+// and the mark as a line drawing across the left half. Nothing else - the rest lives in the sections.
 import Mark from './Mark.astro';
-import { statement } from '../data/content';
-const first = statement.body.split('. ')[0] + '.';
+import { hero, made } from '../data/content';
+const count = 1 + made.tools.length + made.rows.length;
 ---
-<section data-section="hero" class="hero">
-  <h1 class="sr">g.gearservice</h1>
-  <div class="chips"><span class="chip">Alpha</span><i></i><span class="chip">Pistolinkr</span><i></i><span class="chip">Delta</span></div>
-  <p class="statement cap">{statement.title.join(' ')} {first}</p>
+<section class="hero lined g">
+  <p class="tag" data-intro="arrive" style="--i:0">{hero.tag.map((l) => <span>{l}</span>)}</p>
+  <p class="say mid" data-intro="arrive" style="--i:1">{hero.title}</p>
   <Mark wire lit="none" class="hero__mark" label="The g.gearservice mark: two arcs and the lens between them" />
+  <a class="down label" href="#direction" data-intro="arrive" style="--i:2"><span class="u">Read the direction</span> <span aria-hidden="true">↓</span></a>
+  <p class="fact label" data-intro="arrive" style="--i:2">{count} projects so far · {hero.place}</p>
 </section>
 <style>
-  .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
-  .hero { display: grid; gap: 32px; min-height: 100svh; align-content: start; padding-top: 96px !important; }
-  .hero :global(.hero__mark) { justify-self: center; width: min(64%, 640px); height: auto; overflow: visible; margin-block: 56px 72px; --wire: 2px; }
-  @media (max-width: 900px) { .hero { min-height: 0; padding-top: 48px !important; } .hero :global(.hero__mark) { width: 88%; margin-block: 24px 40px; --wire: 5px; } }
+  /* brand (Landing.astro) + header + this = exactly the first screen */
+  .hero { position: relative; min-height: calc(100svh - var(--brand-h) - var(--nav-h)); grid-template-rows: auto 1fr auto; padding-block: clamp(48px, 9svh, 96px) 24px; }
+  .tag { grid-column: 2 / span 2; display: grid; align-content: start; }
+  .say { grid-column: 5 / -1; max-width: 19em; text-wrap: balance; }
+  .hero :global(.hero__mark) { grid-column: 1 / span 4; grid-row: 2; align-self: end; width: min(88%, 30svh * 1.957); height: auto; overflow: visible; margin-block: 32px 24px; --wire: 2.5px; animation: settle 900ms var(--ease-out) 450ms backwards; }
+  :global(.no-intro) .hero :global(.hero__mark) { animation: none; }
+  .down { grid-column: 1 / span 3; grid-row: 3; align-self: end; min-height: 44px; display: inline-flex; align-items: center; gap: 6px; color: var(--fg); }
+  .down span:last-child { transition: transform 200ms var(--ease-out); }
+  @media (hover: hover) and (pointer: fine) { .down:hover span:last-child { transform: translateY(3px); } }
+  .fact { grid-column: 5 / -1; grid-row: 3; align-self: end; min-height: 44px; display: flex; align-items: center; }
+
+  @media (max-width: 760px) {
+    .hero { grid-template-rows: auto auto 1fr auto; row-gap: 20px; padding-top: 40px; }
+    .tag { grid-column: 1 / -1; }
+    .say { grid-column: 1 / -1; grid-row: 2; }
+    .hero :global(.hero__mark) { grid-column: 1 / -1; grid-row: 3; width: 100%; margin-block: 24px 16px; --wire: 4px; }
+    .down { grid-column: 1 / span 2; grid-row: 4; }
+    .fact { grid-column: 3 / -1; grid-row: 4; justify-content: flex-end; text-align: right; }
+  }
+  @media (prefers-reduced-motion: reduce) { .hero :global(.hero__mark) { animation: none; } .down span:last-child { transition: none; } }
 </style>

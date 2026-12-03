@@ -6,8 +6,8 @@ import { colorways, cssVars, type ColorwayKey } from '../data/colorways';
 interface Props { colorway: ColorwayKey; title?: string; description?: string }
 const {
   colorway,
-  title = 'g.gearservice',
-  description = 'Two arcs, one lens. g.gearservice is a small product team: alpha, delta and one lead who interlock like a single mark.',
+  title = 'g.gearservice · product team in Seoul',
+  description = 'g.gearservice is a product team in Seoul. We make small software and keep it running: where we are heading, what we think looks right, what we have made and what we want to do next.',
 } = Astro.props;
 ---
 <!doctype html>
@@ -28,13 +28,8 @@ const {
     <link rel="stylesheet" href="https://api.fontshare.com/v2/css?f[]=switzer@1&display=swap" />
     <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/pretendard@1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css" />
     <script is:inline>
-      // .js gates every hidden start state, so no-JS visitors see the whole page.
-      // no-intro: skip the hero replay when flipping colorway routes in one tab session.
-      (function(d){d.classList.add('js');
-        try{ if(sessionStorage.getItem('intro')) d.classList.add('no-intro'); else sessionStorage.setItem('intro','1'); }catch(e){}
-        // if the motion module never runs, un-gate after 3s rather than leave content hidden
-        setTimeout(function(){ if(!d.classList.contains('motion-ready')) d.classList.remove('js'); },3000);
-      })(document.documentElement);
+      // no-intro: skip the opening when flipping colorway routes in one tab session
+      try{ if(sessionStorage.getItem('intro')) document.documentElement.classList.add('no-intro'); else sessionStorage.setItem('intro','1'); }catch(e){}
     </script>
   </head>
   <body>
