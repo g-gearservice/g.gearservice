@@ -8,6 +8,8 @@ import CompaniorMark from '../../components/CompaniorMark.astro';
 // It also holds a WebSocket to the team room (/api/live, worker/room.js) for chat, who's online, and each member's
 // compare result per folder.
 // The Mac app (mac/Companior.swift) shows this same page in its window and does the folder work natively: see `mac` below.
+// A member can switch on live sharing per folder (`sync` below): their changes go into the baseline as they happen
+// (PATCH /api/folders/:id) and everyone else's come into their folder.
 // ponytail: in a browser only Chromium (Chrome, Edge, Arc) re-reads a folder by itself, elsewhere it is a snapshot per
 // pick, and it compares only while the tab is open. The Mac app is the always-on one.
 ---
@@ -220,7 +222,7 @@ import CompaniorMark from '../../components/CompaniorMark.astro';
             if (m.at < f.meta.at) continue; // KV hasn't caught up with what this browser just published
             if (!f.team || m.at > f.meta.at) {
               const rec = await call('/' + m.id).catch(() => null);
-              if (rec && rec.at >= m.at) { f.team = rec.files; f.meta = m; if (f.local) f.res = compare(f.local, f.team); }
+              if (rec && rec.at >= m.at) { f.team = rec.files; f.meta = m; if (f.local) f.res = compare(f.local, f.team); sync(m.id); }
             }
             if (!f.restored) { f.restored = true; restore(m.id); }
           }
@@ -244,7 +246,7 @@ import CompaniorMark from '../../components/CompaniorMark.astro';
           if (f.team) f.res = compare(f.local, f.team);
           return render();
         }
-        f.perm = demo || h.mac ? 'granted' : await h.queryPermission({ mode: 'read' });
+        f.perm = demo || h.mac ? 'granted' : await h.queryPermission({ mode: S.sync?.[id] ? 'readwrite' : 'read' });
         if (f.perm === 'granted') { watch(id); rescan(id); } else render();
       }
       function watch(id) {
@@ -258,8 +260,8 @@ import CompaniorMark from '../../components/CompaniorMark.astro';
       addEventListener('companior-fs', (e) => { for (const id in F) if (F[id].handle?.mac === e.detail) rescan(id); });
       async function rescan(id) {
         const f = F[id];
-        if (!f || !f.handle || f.perm !== 'granted' || f.receiving || !(folder(f.handle) || f.handle.snap)) return;
-        if (f.busy) { f.again = true; return; }
+        if (!f || !f.handle || f.perm !== 'granted' || !(folder(f.handle) || f.handle.snap)) return;
+        if (f.busy || f.receiving || f.syncing) { f.again = true; return; } // receive() and sync() read the folder again when they're done
         f.busy = true;
         const h = f.handle, once = !folder(h), dir = once ? { snap: h.snap } : h;
         if (once) { h.files = new Map(h.snap); h.snap = null; } // read once; the Files stay for this session so a publish can send them
@@ -278,7 +280,79 @@ import CompaniorMark from '../../components/CompaniorMark.astro';
         }
         f.busy = false;
         if (F[id]) render();
-        if (f.again) { f.again = false; rescan(id); }
+        if (f.again) { f.again = false; rescan(id); } else sync(id);
+      }
+
+      // ---- live sharing: a three-way merge of my folder (local), the baseline (team) and where they last agreed (base) ----
+      // Changed on my side only -> into the baseline; on the team's side only -> into my folder; on both -> the newer
+      // file wins. Whatever gets replaced or removed in my folder is kept in .companior-replaced/<stamp>/.
+      // base (IndexedDB s:<id>) starts as the files both sides have; of those that differ, the older side counts as base,
+      // so the newer one is the change. S.sync[id] = live sharing is on for that folder in this app.
+      const join = (L, T) => { const b = {}; for (const p in L) if (T[p]) b[p] = L[p][2] === T[p][2] || L[p][1] >= T[p][1] ? T[p] : L[p]; return b; };
+      function plan(L, T, B) {
+        const set = {}, del = [], get = [], drop = [], h = (v) => v && v[2];
+        for (const p of new Set([...Object.keys(L), ...Object.keys(T), ...Object.keys(B)])) {
+          const l = h(L[p]), t = h(T[p]), b = h(B[p]);
+          if (l === t) { if (l) B[p] = L[p]; else delete B[p]; continue; } // agree (or both gone)
+          const me = l !== b && (t === b || (!t ? true : !l ? false : L[p][1] >= T[p][1]));
+          if (me) l ? (set[p] = L[p]) : del.push(p);
+          else if (!p.split('/').some(skip)) t ? get.push(p) : drop.push(p); // never write a name the compare itself would skip
+        }
+        return { set, del, get, drop };
+      }
+      if (demo) {
+        const B = join({ a: [1, 5, 'x'], b: [1, 9, 'new'], c: [1, 1, 'old'], m: [1, 1, 'm'] }, { a: [1, 1, 'x'], b: [1, 1, 'old'], c: [1, 9, 'new'], t: [1, 1, 't'] });
+        const r = plan({ a: [1, 5, 'x'], b: [1, 9, 'new'], c: [1, 1, 'old'], m: [1, 1, 'm'] }, { b: [1, 1, 'old'], c: [1, 9, 'new'], t: [1, 1, 't'] }, B);
+        console.assert(Object.keys(r.set).join() === 'b,m' && r.get.join() === 'c,t' && r.drop.join() === 'a' && !r.del.length, 'sync plan self-check failed');
+      }
+      async function sync(id) {
+        const f = F[id];
+        if (!f || !S.sync?.[id] || !f.team || !f.local || !f.meta.at || f.err || f.perm !== 'granted' || !folder(f.handle) || f.busy || f.receiving || f.publishing) return;
+        if (f.syncing) { f.resync = true; return; }
+        f.syncing = true;
+        const T = f.team, B = (f.base ||= (await idb.get('s:' + id)) || join(f.local, T));
+        const { set, del, get, drop } = plan(f.local, T, B);
+        const lost = (f.lost ||= new Set()), wanted = get.filter((p) => T[p][0] <= BIG && !lost.has(T[p][2])); // over 64MB or not in the store: can't be received
+        // my folder suddenly lost most of its files: more likely emptied or swapped by mistake than edited, so don't pass
+        // that on to everyone. (A teammate's removals do come in: their app held the same check, and mine keeps a copy.)
+        if (del.length >= 5 && del.length > Object.keys(B).length / 2) {
+          f.syncing = false;
+          share(id, false);
+          return toast(`‘${f.meta.name}’에서 파일 ${del.length.toLocaleString()}개가 한꺼번에 사라져서 실시간 공유를 멈췄어요. 팀 기준은 그대로예요. 다시 켜면 빠진 파일을 팀에서 받아 와요.`);
+        }
+        let got = 0;
+        try {
+          if (Object.keys(set).length || del.length) {
+            await upload(f, set, () => {});
+            const rec = await call('/' + id, { method: 'PATCH', body: JSON.stringify({ by: S.me || '', set, del }) });
+            for (const p in set) B[p] = set[p];
+            for (const p of del) delete B[p];
+            if (rec.at >= f.meta.at) { const { files, ...m } = rec; f.team = files; f.meta = m; }
+          }
+          const stamp = new Date().toISOString().slice(0, 19).replace(/[T:]/g, '-');
+          for (const p of wanted) {
+            const r = await take(f, p, T[p][2], stamp).catch(() => 'bad');
+            if (r === 'gone') lost.add(T[p][2]);
+            else if (r !== 'bad') { B[p] = T[p]; got++; }
+          }
+          for (const p of drop) if ((await remove(f, p, B[p][2], stamp).catch(() => 'bad')) !== 'bad') { delete B[p]; got++; }
+        } catch (e) {
+          if (e.message === 'changed') f.again = true; // a file moved on while it was sent: read the folder again
+        }
+        if (S.sync?.[id]) idb.set('s:' + id, B);
+        f.syncing = false;
+        if (got) toast(`‘${f.meta.name}’: 팀원이 바꾼 파일 ${got.toLocaleString()}개를 내 폴더에 반영했어요.`);
+        const more = got || f.again || f.resync;
+        f.again = f.resync = false;
+        if (more) rescan(id); else if (F[id]) { f.res = compare(f.local, f.team); render(); }
+      }
+      function share(id, on) {
+        S.sync ||= {};
+        if (on) S.sync[id] = true; else delete S.sync[id];
+        save();
+        if (F[id]) F[id].base = null;
+        idb.del('s:' + id);
+        render();
       }
       async function publish(id) {
         const f = F[id];
@@ -375,6 +449,19 @@ import CompaniorMark from '../../components/CompaniorMark.astro';
         await writeAt(h, p, buf);
         return had ? 'kept' : 'ok';
       }
+      // A file a teammate removed from a live-shared folder: moved into .companior-replaced/<stamp>/ -> 'kept', or 'ok'
+      // if it is already gone. Throws 'changed' (and leaves it) if it is no longer the file that was fingerprinted.
+      async function remove(f, p, want, stamp) {
+        const h = f.handle;
+        if (h.mac) return native('del', { root: h.mac, rel: p, hash: want, key: S.key, stamp });
+        const file = await fileAt(h, p).catch(() => null);
+        if (!file) return 'ok';
+        if ((await hash(file)) !== want) throw new Error('changed');
+        await writeAt(h, `.companior-replaced/${stamp}/${p}`, file);
+        const [d, name] = await dirOf(h, p, false);
+        await d.removeEntry(name);
+        return 'kept';
+      }
       async function receive(id, paths) {
         const f = F[id], h = f.handle, into = folder(h);
         if (h.entries && !demo && (await h.requestPermission({ mode: 'readwrite' })) !== 'granted') return toast('폴더에 쓸 수 있게 허용해야 파일을 받을 수 있어요.');
@@ -408,6 +495,7 @@ import CompaniorMark from '../../components/CompaniorMark.astro';
         Object.assign(f, { obs: null, handle: h, perm: 'granted', local: null, cache: {}, res: null, err: '', progress: 0 });
         await (folder(h) ? idb.set('h:' + id, h) : idb.del('h:' + id)); // a snapshot is kept once it has been read (rescan)
         idb.del('c:' + id);
+        if (S.sync?.[id]) share(id, folder(h)); // another folder: sharing starts over from what the two have in common
         watch(id);
         render();
         rescan(id);
@@ -437,9 +525,18 @@ import CompaniorMark from '../../components/CompaniorMark.astro';
         },
         async grant() {
           const f = F[S.sel];
-          f.perm = await f.handle.requestPermission({ mode: 'read' });
+          f.perm = await f.handle.requestPermission({ mode: S.sync?.[S.sel] ? 'readwrite' : 'read' });
           if (f.perm === 'granted') { watch(S.sel); rescan(S.sel); }
           render();
+        },
+        async share() {
+          const id = S.sel, f = F[id];
+          if (S.sync?.[id]) { share(id, false); return toast(`‘${f.meta.name}’의 실시간 공유를 껐어요. 비교는 계속해요.`); }
+          if (!(await ask(`‘${f.meta.name}’ 폴더를 실시간으로 공유할까요?`, '내 폴더에서 바뀌거나 새로 생기거나 지운 파일이 바로 팀 기준에 반영되고, 팀원이 바꾼 파일은 바로 내 폴더에 들어와요. 양쪽에서 다르게 바뀐 파일은 더 최근 쪽을 따라요. 내 폴더에서 바뀌거나 지워지는 파일은 폴더 안 .companior-replaced에 남겨 둬요. 64MB가 넘는 파일은 비교만 해요.', '실시간 공유 켜기'))) return;
+          if (f.handle.entries && !demo && (await f.handle.requestPermission({ mode: 'readwrite' })) !== 'granted') return toast('폴더에 쓸 수 있게 허용해야 실시간으로 공유할 수 있어요.');
+          share(id, true);
+          toast(`‘${f.meta.name}’ 폴더를 실시간으로 공유해요`);
+          sync(id);
         },
         async publish() {
           const id = S.sel, f = F[id], n = f.res ? f.res.rows.length : 0, all = Object.values(f.local);
@@ -463,6 +560,7 @@ import CompaniorMark from '../../components/CompaniorMark.astro';
           try { if (f.meta.at) await call('/' + id, { method: 'DELETE' }); } catch { return toast('빼지 못했어요. 연결을 확인하고 다시 시도해 주세요.'); }
           gone[id] = Date.now() + 90000;
           delete live.status[id];
+          if (S.sync?.[id]) share(id, false);
           f.obs?.disconnect();
           delete F[id];
           idb.del('h:' + id);
@@ -618,11 +716,12 @@ import CompaniorMark from '../../components/CompaniorMark.astro';
         const f = F[S.sel];
         if (!f) return state('📁', '항상 비교할 폴더를 정해 보세요', '폴더를 추가하면 지금 내용이 팀 기준이 되고, 파일도 팀 서버에 올라가서 팀원이 받을 수 있어요. 그 뒤로 팀원 각자의 폴더가 이 기준과 같은지 Companior가 계속 비교해요.', btn('add', '폴더 추가'));
         const m = f.meta, auto = f.handle && folder(f.handle), ok = f.perm === 'granted' && !f.err;
-        const how = !f.handle || !ok ? '' : auto ? `<span class="auto" data-on title="${f.obs ? '파일이 바뀌는 순간' : '30초마다'}, 그리고 팀 기준이 바뀌는 순간 다시 비교해요">${f.obs ? '실시간 비교 중' : '자동 비교 중'}</span>` : f.checked ? `<span class="auto">${clock.format(f.checked)}에 읽은 내용</span>` : '';
+        const shared = auto && S.sync?.[S.sel], sharing = auto && m.at ? btn('share', shared ? '실시간 공유 끄기' : '실시간 공유 켜기', 'ghost') : '';
+        const how = !f.handle || !ok ? '' : shared ? `<span class="auto" data-on title="내 폴더의 변경은 바로 팀 기준에, 팀원의 변경은 바로 내 폴더에 반영해요">${f.syncing ? '공유하는 중…' : '실시간 공유 중'}</span>` : auto ? `<span class="auto" data-on title="${f.obs ? '파일이 바뀌는 순간' : '30초마다'}, 그리고 팀 기준이 바뀌는 순간 다시 비교해요">${f.obs ? '실시간 비교 중' : '자동 비교 중'}</span>` : f.checked ? `<span class="auto">${clock.format(f.checked)}에 읽은 내용</span>` : '';
         const snapHint = f.handle && !auto && f.local ? `<p class="hint">이 브라우저는 폴더가 바뀐 것을 스스로 알 수 없어서, 폴더를 가져온 순간의 내용으로 비교해요. 팀 기준이 바뀌면 자동으로 다시 비교해요. 내 파일을 바꿨다면 ‘폴더 다시 읽기’를 눌러 주세요. Chrome, Edge, Arc에서는 파일이 바뀔 때도 자동으로 다시 비교해요.</p>` : '';
         return `<div class="doc-icon" aria-hidden="true">📁</div><h1 class="doc-title">${esc(m.name)}</h1>
           <p class="meta">${m.at ? `${esc(m.by || '팀원')}님이 ${when.format(m.at)}에 올린 팀 기준 · 파일 ${m.count.toLocaleString()}개 · ${size(m.bytes)}` : '팀 기준을 준비하고 있어요'}</p>
-          <div class="tools">${f.handle ? `<span class="local">내 폴더 <b>${esc(f.handle.name || '데모 폴더')}</b></span>${how}${auto ? btn('rescan', '다시 비교', 'ghost') + btn('link', '다른 폴더로 연결', 'ghost') : btn('link', '폴더 다시 읽기', 'ghost')}` : ''}${btn('remove', '팀에서 빼기', 'ghost danger')}</div>
+          <div class="tools">${f.handle ? `<span class="local">내 폴더 <b>${esc(f.handle.name || '데모 폴더')}</b></span>${how}${sharing}${auto ? btn('rescan', '다시 비교', 'ghost') + btn('link', '다른 폴더로 연결', 'ghost') : btn('link', '폴더 다시 읽기', 'ghost')}` : ''}${btn('remove', '팀에서 빼기', 'ghost danger')}</div>
           ${body(f)}${snapHint}${team(f)}`;
       }
       function render() {
@@ -746,7 +845,7 @@ import CompaniorMark from '../../components/CompaniorMark.astro';
       setInterval(() => {
         ticks++;
         if (live.ready ? ticks % 10 === 0 : document.visibilityState === 'visible' || ticks % 4 === 0) pull();
-        for (const id in F) if (!F[id].obs) rescan(id);
+        for (const id in F) F[id].obs ? sync(id) : rescan(id); // sync: a live share that failed part-way tries again
       }, 30000);
       document.addEventListener('visibilitychange', () => { if (document.visibilityState !== 'visible') return; pull(); connectLive(); render(); });
 
