@@ -6,6 +6,8 @@
 //   GET  /api/folders          Companior: the folders the team keeps compared (name, who set the baseline, when).
 //   GET|PUT|DELETE /api/folders/:id   One folder's baseline: { name, by, files: { path: [size, mtime, hash] } }.
 //                              Paths, sizes, times and hashes; the contents go to /api/files.
+//   PATCH /api/folders/:id     Live sharing: { by, set, del } = one member's changed and removed files, merged into
+//                              the baseline (not replacing it). Replies with the whole merged baseline.
 //   POST /api/files            Companior: { hashes } -> { missing }: which fingerprints the file store doesn't hold yet.
 //   GET|PUT /api/files/:hash   One file's contents in R2, stored under its fingerprint (the first 32 hex of its SHA-256).
 //                              Sent when a member publishes a baseline, fetched when a member receives the team's files.
@@ -139,6 +141,24 @@ async function folders(req, env, id, ctx) {
     await env.BOARD.put('folders', JSON.stringify([...all, meta]));
     ctx.waitUntil(notify(env));
     return json(meta);
+  }
+  if (req.method === 'PATCH') { // live sharing: { by, set: { path: [size, mtime, hash] }, del: [path] } onto the current baseline
+    // ponytail: read-modify-write on KV, so two members' changes in the same instant can drop one (that member's app
+    // sees it missing and sends it again), and a region whose KV lags can merge onto an older baseline. A Durable Object holds this if it bites.
+    const body = await req.json().catch(() => null);
+    const set = body && cleanFiles(body.set), del = body && Array.isArray(body.del) && body.del.length <= MAX_FILES ? body.del : null;
+    if (!set || !del) return json({ error: 'bad body' }, 400);
+    const rec = await env.BOARD.get('folder:' + id, 'json');
+    if (!rec) return json({ error: 'not found' }, 404);
+    const merged = { ...rec.files, ...set.files };
+    for (const p of del) if (typeof p === 'string') delete merged[p];
+    const c = cleanFiles(merged);
+    if (!c) return json({ error: 'too many files' }, 413);
+    const meta = { id, name: rec.name, by: str(body.by, 60), at: Date.now(), count: c.count, bytes: c.bytes };
+    await env.BOARD.put('folder:' + id, JSON.stringify({ ...meta, files: c.files }));
+    await env.BOARD.put('folders', JSON.stringify([...(await list()).filter((f) => f.id !== id), meta]));
+    ctx.waitUntil(notify(env));
+    return json({ ...meta, files: c.files });
   }
   if (req.method === 'DELETE') {
     await env.BOARD.put('folders', JSON.stringify((await list()).filter((f) => f.id !== id)));

@@ -101,6 +101,16 @@ func fetch(_ root: String, _ parts: [String], _ hash: String, _ stamp: String, _
   try handle(file, O_WRONLY | O_CREAT | O_EXCL).write(contentsOf: data)
   return kept ? "kept" : "ok"
 }
+// A teammate removed a file in a live-shared folder: move it to .companior-replaced/<stamp>/ -> 'kept', or 'ok' if
+// it is already gone. 'changed' = it is no longer the file that was fingerprinted, so it is left alone.
+func remove(_ root: String, _ parts: [String], _ hash: String, _ stamp: String) throws -> String {
+  let name = parts.last!
+  guard let dir = try? descend(root, parts.dropLast(), create: false), let s = info(dir + "/" + name) else { return "ok" }
+  guard kind(s) == S_IFREG, (try? fingerprint(dir + "/" + name, Int(s.st_size))) == hash else { throw Err("changed") }
+  let old = try descend(root, [".companior-replaced", stamp] + parts.dropLast(), create: true) + "/" + name
+  guard rename(dir + "/" + name, old) == 0 else { throw Err("write") }
+  return "kept"
+}
 
 func check() { // mac/build.sh runs this: Companior --check
   let t = NSTemporaryDirectory() + "companior-check-\(getpid())", fm = FileManager.default
@@ -112,6 +122,9 @@ func check() { // mac/build.sh runs this: Companior --check
   precondition(got["a.txt"]![2] as? String == "ba7816bf8f01cfea414140de5dae2223", "fingerprint is not sha256[:32]")
   precondition(safe("a/../b") == nil && safe("/a") == nil && safe("a/.git/x") == nil && safe("") == nil && safe("a/b.txt")! == ["a", "b.txt"], "safe()")
   precondition((try? descend(t, ["out", "x"], create: true)) == nil, "descend followed a symlink out of the folder")
+  precondition((try? remove(t, ["a.txt"], "00", "s")) == nil, "remove() moved a file that is not the one named")
+  precondition(try! remove(t, ["a.txt"], "ba7816bf8f01cfea414140de5dae2223", "s") == "kept" && info(t + "/a.txt") == nil && info(t + "/.companior-replaced/s/a.txt") != nil, "remove()")
+  precondition(try! remove(t, ["no", "x"], "00", "s") == "ok", "remove() of a missing file")
   try! fm.removeItem(atPath: t)
   print("ok")
 }
@@ -243,7 +256,9 @@ func check() { // mac/build.sh runs this: Companior --check
     var req = URLRequest(url: URL(string: "/api/files/" + hash, relativeTo: base)!)
     req.setValue(key, forHTTPHeaderField: "x-board-key")
     if op == "put" { return try await send(root, parts, hash, req) }
-    if op == "get", let stamp = a["stamp"] as? String, stamp.range(of: "^[0-9-]{1,32}$", options: .regularExpression) != nil { return try await fetch(root, parts, hash, stamp, req) }
+    guard let stamp = a["stamp"] as? String, stamp.range(of: "^[0-9-]{1,32}$", options: .regularExpression) != nil else { throw Err("bad") }
+    if op == "get" { return try await fetch(root, parts, hash, stamp, req) }
+    if op == "del" { return try remove(root, parts, hash, stamp) }
     throw Err("bad")
   }
 }
