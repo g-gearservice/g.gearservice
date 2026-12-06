@@ -1,6 +1,8 @@
 #!/bin/sh
 # Builds mac/build/Companior.app (Apple silicon + Intel) from Companior.swift and zips it to
 # public/companior/Companior-mac.zip, which the landing page links to. Needs Xcode's command line tools.
+# Bump CFBundleVersion in Info.plist for every release: running apps compare theirs with mac-version.json (written
+# here) and update themselves (Companior.swift `update`).
 # SIGN="Developer ID Application: …" mac/build.sh signs it for Gatekeeper (then notarize the zip); without it the
 # app is signed ad hoc and a teammate has to allow it once in System Settings > Privacy & Security.
 set -e
@@ -20,4 +22,5 @@ cp Info.plist $app/Contents/
 cp mark.svg $app/Contents/Resources/
 codesign --force --options runtime --sign "${SIGN:--}" $app
 ditto -c -k --keepParent $app ../public/companior/Companior-mac.zip
+printf '{"v":%s}\n' "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleVersion' Info.plist)" > ../public/companior/mac-version.json
 echo "built $app and public/companior/Companior-mac.zip"

@@ -172,6 +172,41 @@ func forget(_ root: String, _ stamp: String) throws {
   try FileManager.default.removeItem(atPath: dir)
 }
 
+// ---- updates: the page asks for one when mac-version.json (written by build.sh) is newer than this build ----
+let appVersion = Int(Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "") ?? 0
+func shell(_ tool: String, _ args: [String]) throws {
+  let p = Process()
+  p.executableURL = URL(fileURLWithPath: tool)
+  p.arguments = args
+  try p.run()
+  p.waitUntilExit()
+  if p.terminationStatus != 0 { throw Err("update") }
+}
+// Put the newest build (Companior-mac.zip beside the page) in place of this app and start it again, hidden if asked.
+// ponytail: trusts HTTPS to the app's own site, as the page itself does; an ad hoc build has no signer to pin. With a
+// Developer ID build, check the new bundle's signer here too (SecStaticCodeCheckValidity with a requirement).
+// macOS may ask again for folder access afterwards: an ad hoc signature changes with every build.
+func update(hidden: Bool) async throws {
+  let (zip, res) = try await URLSession.shared.download(from: URL(string: "../Companior-mac.zip", relativeTo: base)!)
+  guard (res as? HTTPURLResponse)?.statusCode == 200 else { throw Err("update") }
+  let fm = FileManager.default, me = Bundle.main.bundleURL
+  let tmp = try fm.url(for: .itemReplacementDirectory, in: .userDomainMask, appropriateFor: me, create: true) // same volume: the swap is a rename
+  try shell("/usr/bin/ditto", ["-x", "-k", zip.path, tmp.path])
+  let new = tmp.appendingPathComponent("Companior.app")
+  guard let b = Bundle(url: new), b.bundleIdentifier == Bundle.main.bundleIdentifier,
+        Int(b.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "") ?? 0 > appVersion else { throw Err("same") }
+  try shell("/usr/bin/codesign", ["--verify", "--deep", "--strict", new.path]) // whole and unaltered
+  _ = try fm.replaceItemAt(me, withItemAt: new)
+  try? fm.removeItem(at: tmp)
+  // the new build starts once this one has quit, with the same arguments (-url when testing)
+  let args = CommandLine.arguments.dropFirst().filter { $0 != "--hidden" } + (hidden ? ["--hidden"] : [])
+  let p = Process()
+  p.executableURL = URL(fileURLWithPath: "/bin/sh")
+  p.arguments = ["-c", "sleep 1; exec /usr/bin/open -n \"$0\" --args \"$@\"", me.path] + args
+  try p.run()
+  await MainActor.run { NSApp.terminate(nil) }
+}
+
 func check() { // mac/build.sh runs this: Companior --check
   let t = NSTemporaryDirectory() + "companior-check-\(getpid())", fm = FileManager.default
   for d in ["/sub/.hidden", "/node_modules"] { try! fm.createDirectory(atPath: t + d, withIntermediateDirectories: true) }
@@ -232,7 +267,7 @@ func check() { // mac/build.sh runs this: Companior --check
     window.setFrameAutosaveName("main")
     menus()
     roots.forEach(watch)
-    if !atLogin { open() } // at login it starts in the menu bar only
+    if !atLogin && !CommandLine.arguments.contains("--hidden") { open() } // at login (and after an update in the background) it starts in the menu bar only
   }
   func applicationShouldHandleReopen(_ s: NSApplication, hasVisibleWindows: Bool) -> Bool { open(); return true }
   @objc func open() { NSApp.activate(ignoringOtherApps: true); window.makeKeyAndOrderFront(nil) }
@@ -310,6 +345,8 @@ func check() { // mac/build.sh runs this: Companior --check
       watch(path)
       return ["mac": path, "name": (path as NSString).lastPathComponent]
     }
+    if op == "version" { return appVersion }
+    if op == "update" { try await update(hidden: a["hidden"] as? Bool ?? false); return nil }
     if op == "badge" { // how many files differ, on the menu bar and the Dock icon
       let n = a["n"] as? Int ?? 0
       status.button?.title = n > 0 ? "\(n)" : ""
