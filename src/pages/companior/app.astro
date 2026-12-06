@@ -6,7 +6,7 @@ import CompaniorMark from '../../components/CompaniorMark.astro';
 // publishing a baseline also sends the files' contents (/api/files) so teammates can receive them into their folder.
 // Links are relative on purpose: the page lives at /companior/app/ here and at companior.gdotgear.services/app/ live.
 // It also holds a WebSocket to the team room (/api/live, worker/room.js) for chat, who's online, and each member's
-// compare result per folder.
+// compare result per folder. Chat has channels: the whole team, a project chat per folder, and group chats.
 // The Mac app (mac/Companior.swift) shows this same page in its window and does the folder work natively: see `mac` below.
 // A member can switch on live sharing per folder (`sync` below): their changes go into the baseline as they happen
 // (PATCH /api/folders/:id) and everyone else's come into their folder.
@@ -38,7 +38,7 @@ import CompaniorMark from '../../components/CompaniorMark.astro';
           <CompaniorMark class="ws-mark" />
           <span class="ws-name"><b>Companior</b><small>Vanguard · G.gear service</small></span>
         </a>
-        <a class="item" id="chat-link" href="#chat"><span class="ti" aria-hidden="true">💬</span><span class="tt">팀 채팅</span><span class="n" id="unread" hidden></span></a>
+        <a class="item" id="chat-link" href="#chat"><span class="ti" aria-hidden="true">💬</span><span class="tt">채팅</span><span class="n" id="unread" hidden></span></a>
         <p class="side-h">컴페어 폴더</p>
         <nav id="list" class="list" aria-label="팀이 비교하는 폴더"></nav>
         <button type="button" class="side-btn" data-act="add"><span aria-hidden="true">＋</span> 폴더 추가</button>
@@ -62,17 +62,20 @@ import CompaniorMark from '../../components/CompaniorMark.astro';
           <a class="ghost top-link" href="https://gdotgear.services/untitledboard/">Untitledboard 열기</a>
         </header>
         <div class="doc" id="view" aria-live="polite"></div>
-        <section class="chat" id="chat" aria-label="팀 채팅" hidden>
-          <header class="chat-head">
-            <h1>팀 채팅</h1>
-            <p id="chat-who"></p>
-          </header>
-          <div class="log" id="log" role="log" aria-live="polite" tabindex="0"></div>
-          <form class="say" id="say">
-            <label class="sr" for="say-text">메시지</label>
-            <textarea id="say-text" rows="1" maxlength="2000" placeholder="Vanguard 팀에게 메시지 보내기"></textarea>
-            <button type="submit" class="primary">보내기</button>
-          </form>
+        <section class="chat" id="chat" aria-label="채팅" hidden>
+          <nav class="chans" id="chans" aria-label="채팅방"></nav>
+          <div class="room">
+            <header class="chat-head">
+              <div><h1 id="chat-h">팀 채팅</h1><p id="chat-who"></p></div>
+              <div class="chat-act" id="chat-act"></div>
+            </header>
+            <div class="log" id="log" role="log" aria-live="polite" tabindex="0"></div>
+            <form class="say" id="say">
+              <label class="sr" for="say-text">메시지</label>
+              <textarea id="say-text" rows="1" maxlength="2000" placeholder="Vanguard 팀에게 메시지 보내기"></textarea>
+              <button type="submit" class="primary">보내기</button>
+            </form>
+          </div>
         </section>
       </main>
 
@@ -85,6 +88,19 @@ import CompaniorMark from '../../components/CompaniorMark.astro';
           <div class="sheet-act">
             <button type="button" class="ghost" id="connect-cancel">취소</button>
             <button type="submit" class="primary" id="connect-go">연결하기</button>
+          </div>
+        </form>
+      </dialog>
+      <dialog class="sheet" id="group" aria-labelledby="group-h">
+        <form id="group-form" novalidate>
+          <h2 id="group-h">새 그룹 채팅</h2>
+          <p id="group-p">함께 이야기할 팀원을 고르세요. 그룹 채팅은 고른 팀원에게만 보여요.</p>
+          <label class="field"><span>그룹 이름</span><input name="name" maxlength="60" placeholder="예: 디자인 리뷰" required /></label>
+          <fieldset class="pick" id="group-who"><legend>팀원</legend></fieldset>
+          <small class="err" id="group-err"></small>
+          <div class="sheet-act">
+            <button type="button" class="ghost" id="group-cancel">취소</button>
+            <button type="submit" class="primary" id="group-go">만들기</button>
           </div>
         </form>
       </dialog>
@@ -280,7 +296,7 @@ import CompaniorMark from '../../components/CompaniorMark.astro';
         }
         f.busy = false;
         if (F[id]) render();
-        if (f.again) { f.again = false; rescan(id); } else sync(id);
+        if (f.again) { f.again = false; rescan(id); } else { sync(id); if (S.sel === id) backupsOf(id); }
       }
 
       // ---- live sharing: a three-way merge of my folder (local), the baseline (team) and where they last agreed (base) ----
@@ -329,7 +345,7 @@ import CompaniorMark from '../../components/CompaniorMark.astro';
             for (const p of del) delete B[p];
             if (rec.at >= f.meta.at) { const { files, ...m } = rec; f.team = files; f.meta = m; }
           }
-          const stamp = new Date().toISOString().slice(0, 19).replace(/[T:]/g, '-');
+          const stamp = now();
           for (const p of wanted) {
             const r = await take(f, p, T[p][2], stamp).catch(() => 'bad');
             if (r === 'gone') lost.add(T[p][2]);
@@ -462,12 +478,71 @@ import CompaniorMark from '../../components/CompaniorMark.astro';
         await d.removeEntry(name);
         return 'kept';
       }
+      // ---- backups: .companior-replaced/<stamp>/ inside the folder. <stamp> = UTC time; '-backup' = a whole-folder
+      // backup made by hand, otherwise the files receiving, live sharing or a restore replaced there. Folder handles do
+      // it here, the Mac app natively (and with APFS clones, so a backup is instant and takes next to no space). ----
+      const KEEP = '.companior-replaced', STAMP = /^\d{4}(-\d{2}){5}(-backup)?$/;
+      const now = (tag = '') => new Date().toISOString().slice(0, 19).replace(/[T:]/g, '-') + tag;
+      const stampAt = (s) => new Date(s.slice(0, 10) + 'T' + s.slice(11, 19).replace(/-/g, ':') + 'Z');
+      const bk = {
+        async list(h) { // -> [{ stamp, n, bytes, files: the first 200 [path, size] }], newest first
+          if (h.mac) return native('backups', { root: h.mac });
+          const keep = await h.getDirectoryHandle(KEEP).catch(() => null), out = [];
+          if (keep) for await (const [stamp, d] of keep.entries()) {
+            if (d.kind !== 'directory' || !STAMP.test(stamp)) continue;
+            const b = { stamp, n: 0, bytes: 0, files: [] };
+            for await (const [p, file] of walk(d)) { b.n++; b.bytes += file.size; if (b.files.length < 200) b.files.push([p, file.size]); }
+            out.push(b);
+          }
+          return out.sort((a, b) => (a.stamp < b.stamp ? 1 : -1));
+        },
+        async make(h, stamp) { // the whole folder, as the compare sees it -> how many files
+          if (h.mac) return native('backup-make', { root: h.mac, stamp });
+          let n = 0;
+          for await (const [p, file] of walk(h)) { await writeAt(h, `${KEEP}/${stamp}/${p}`, file); n++; }
+          return n;
+        },
+        // put a backup's files back (rel '' = all of them); a file that differs now is kept first in .companior-replaced/<at>/
+        async restore(h, stamp, rel, at) {
+          if (h.mac) return native('backup-restore', { root: h.mac, stamp, now: at, ...(rel ? { rel } : {}) });
+          const from = await (await h.getDirectoryHandle(KEEP)).getDirectoryHandle(stamp), files = [];
+          if (rel) files.push([rel, await fileAt(from, rel)]); else for await (const x of walk(from)) files.push(x);
+          let n = 0;
+          for (const [p, file] of files) {
+            if (p.split('/').some(skip)) continue;
+            const cur = await fileAt(h, p).catch(() => null);
+            if (cur && cur.size === file.size && (await hash(cur)) === (await hash(file))) continue; // already the same
+            if (cur) await writeAt(h, `${KEEP}/${at}/${p}`, cur);
+            await writeAt(h, p, file);
+            n++;
+          }
+          return n;
+        },
+        forget: (h, stamp) => (h.mac ? native('backup-forget', { root: h.mac, stamp }) : h.getDirectoryHandle(KEEP).then((k) => k.removeEntry(stamp, { recursive: true }))),
+      };
+      async function backupsOf(id) {
+        const f = F[id];
+        if (!f || !f.handle || !folder(f.handle) || f.perm !== 'granted') return;
+        f.backups = await bk.list(f.handle).catch((e) => (e.message === 'bad' ? 'old' : [])); // 'old' = a Mac app from before backups
+        if (F[id]) render();
+      }
+      async function backupOp(id, label, run, done) {
+        const f = F[id], h = f.handle;
+        if (h.entries && !demo && (await h.requestPermission({ mode: 'readwrite' })) !== 'granted') return toast('폴더에 쓸 수 있게 허용해야 백업을 다룰 수 있어요.');
+        f.receiving = label; // holds rescans and live sharing back until it's done
+        render();
+        try { toast(done(await run(h))); } catch (e) { toast(e.message === 'bad' ? 'Mac 앱을 새로 받아야 백업을 다룰 수 있어요.' : '하지 못했어요. 다시 시도해 주세요.'); }
+        f.receiving = false;
+        render();
+        backupsOf(id);
+        rescan(id);
+      }
       async function receive(id, paths) {
         const f = F[id], h = f.handle, into = folder(h);
         if (h.entries && !demo && (await h.requestPermission({ mode: 'readwrite' })) !== 'granted') return toast('폴더에 쓸 수 있게 허용해야 파일을 받을 수 있어요.');
         f.receiving = true;
         render();
-        const stamp = new Date().toISOString().slice(0, 19).replace(/[T:]/g, '-');
+        const stamp = now();
         let done = 0, kept = 0, gone = 0, bad = 0;
         for (const p of paths) {
           try {
@@ -529,6 +604,36 @@ import CompaniorMark from '../../components/CompaniorMark.astro';
           if (f.perm === 'granted') { watch(S.sel); rescan(S.sel); }
           render();
         },
+        async backup() {
+          const id = S.sel, f = F[id], all = Object.values(f.local || {});
+          if (!(await ask('지금 폴더를 백업할까요?', `파일 ${all.length.toLocaleString()}개(${size(all.reduce((b, v) => b + v[0], 0))})를 폴더 안 .companior-replaced에 그대로 복사해 둬요. ${f.handle.mac ? 'Mac에서는 디스크 공간을 거의 차지하지 않는 복제본으로 만들어요.' : '그만큼 디스크 공간을 더 차지해요.'} 백업은 이 컴퓨터에만 있고 팀에 올라가지 않아요.`, '백업 만들기'))) return;
+          backupOp(id, '백업 만드는 중…', (h) => bk.make(h, now('-backup')), (n) => `파일 ${n.toLocaleString()}개를 백업했어요`);
+        },
+        async restore(path) { // 'stamp' = the whole backup, 'stamp/rel' = one file of it
+          const id = S.sel, f = F[id], cut = path.indexOf('/'), stamp = cut < 0 ? path : path.slice(0, cut), rel = cut < 0 ? '' : path.slice(cut + 1);
+          const b = f.backups.find((x) => x.stamp === stamp), at = when.format(stampAt(stamp));
+          const team = S.sync?.[id] ? ' 실시간 공유 중이라 되돌린 파일은 팀 기준에도 반영돼요.' : '';
+          if (!(await ask(rel ? `‘${rel.split('/').pop()}’ 파일을 ${at} 백업으로 되돌릴까요?` : `${at} 백업으로 되돌릴까요?`,
+            `${rel ? '' : `백업에 있는 파일 ${b.n.toLocaleString()}개를 폴더에 다시 넣어요. 백업 뒤에 새로 생긴 파일은 그대로 둬요. `}지금 내용과 다른 파일은 먼저 .companior-replaced에 남겨 둬서, 되돌린 것도 다시 되돌릴 수 있어요.${team}`, '되돌리기'))) return;
+          backupOp(id, '되돌리는 중…', (h) => bk.restore(h, stamp, rel, now()), (n) => (n ? `파일 ${n.toLocaleString()}개를 되돌렸어요` : '이미 백업과 같아요'));
+        },
+        async forget(stamp) {
+          const id = S.sel, b = F[id].backups.find((x) => x.stamp === stamp);
+          if (!(await ask('이 백업을 지울까요?', `${when.format(stampAt(stamp))} 백업의 파일 ${b.n.toLocaleString()}개(${size(b.bytes)})를 이 컴퓨터에서 완전히 지워요. 되돌릴 수 없어요.`, '백업 지우기', true))) return;
+          backupOp(id, '백업 지우는 중…', (h) => bk.forget(h, stamp), () => '백업을 지웠어요');
+        },
+        group: () => groupDialog(),
+        groupEdit: () => groupDialog(groupOf(chan())),
+        async groupLeave() {
+          const ch = chan(), g = groupOf(ch);
+          if (!(await ask(`‘${g.name}’ 그룹에서 나갈까요?`, '이 그룹의 메시지가 더 이상 보이지 않아요. 마지막 멤버가 나가면 그룹과 메시지가 모두 지워져요.', '나가기', true))) return;
+          live.ws?.send(JSON.stringify({ t: 'leave', ch }));
+          S.ch = 'team';
+          save();
+          render();
+        },
+        talk: () => openCh('p:' + S.sel),
+        open: (id) => select(id),
         async share() {
           const id = S.sel, f = F[id];
           if (S.sync?.[id]) { share(id, false); return toast(`‘${f.meta.name}’의 실시간 공유를 껐어요. 비교는 계속해요.`); }
@@ -572,11 +677,13 @@ import CompaniorMark from '../../components/CompaniorMark.astro';
 
       // ---- team room: chat, who's online, everyone's compare result ----
       // live.status[folderId][clientId] = { diff, same, base, at }; base = the baseline (meta.at) that result was against
-      const live = { ws: null, ready: false, retry: 1000, msgs: [], drawn: 0, members: {}, status: {}, online: new Set(), unread: 0, sent: {} };
+      // live.chans[ch] = { msgs, loaded, asked }: messages of the channels opened since connecting (ch = 'team', 'p:<folder>',
+      // 'g:<group>'); live.unread[ch] = new messages there; S.ch = the channel on screen; S.read[ch] = the last message id seen
+      const live = { ws: null, ready: false, retry: 1000, chans: {}, drawn: -1, drawnCh: '', groups: [], members: {}, status: {}, online: new Set(), unread: {}, sent: {} };
       function connectLive() {
         if (!S.key || live.ws) return;
         const ws = (live.ws = new WebSocket((location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host + '/api/live'));
-        ws.onopen = () => ws.send(JSON.stringify({ t: 'hello', key: S.key, id: S.id, name: S.me || '' }));
+        ws.onopen = () => ws.send(JSON.stringify({ t: 'hello', key: S.key, id: S.id, name: S.me || '', read: S.read || {} }));
         ws.onmessage = (e) => { let m; try { m = JSON.parse(e.data); } catch { return; } onLive(m); };
         ws.onclose = (e) => {
           live.ws = null;
@@ -591,15 +698,22 @@ import CompaniorMark from '../../components/CompaniorMark.astro';
       function onLive(m) {
         if (m.t === 'ready') {
           roster(m);
-          live.msgs = m.msgs;
+          live.chans = { team: { msgs: m.msgs, loaded: true } };
+          live.unread = m.unread || {};
+          live.groups = m.groups || [];
           live.drawn = -1; // redraw the whole log
           live.status = {};
           for (const s of m.status) (live.status[s.folder] ||= {})[s.client] = s;
           live.ready = true;
           live.retry = 1000;
         } else if (m.t === 'msg') {
-          live.msgs.push(m.m);
-          if (m.m.client !== S.id && (S.sel !== 'chat' || document.visibilityState !== 'visible')) live.unread++;
+          const ch = m.m.ch || 'team';
+          if (live.chans[ch]?.loaded) live.chans[ch].msgs.push(m.m);
+          if (m.m.client !== S.id && !(S.sel === 'chat' && chan() === ch && document.visibilityState === 'visible')) live.unread[ch] = (live.unread[ch] || 0) + 1;
+        } else if (m.t === 'history') live.chans[m.ch] = { msgs: m.msgs, loaded: true };
+        else if (m.t === 'groups') {
+          live.groups = m.groups;
+          if (m.made) return openCh('g:' + m.made);
         } else if (m.t === 'status') (live.status[m.s.folder] ||= {})[m.s.client] = m.s;
         else if (m.t === 'who') roster(m);
         else if (m.t === 'folders') return pull();
@@ -654,17 +768,74 @@ import CompaniorMark from '../../components/CompaniorMark.astro';
         const cont = prev && prev.client === m.client && m.at - prev.at < 300000; // same person within 5 min: no new header
         return `<div class="msg${cont ? ' cont' : ''}">${cont ? '' : avatar(m.client, m.by)}<div class="msg-b">${cont ? '' : `<div class="msg-h"><b>${esc(m.by)}</b>${mine(m.client)}<time>${stamp(m.at)}</time></div>`}<p>${linkify(m.text)}</p></div></div>`;
       }
+      // ---- chat channels ----
+      const projects = () => order().filter((id) => F[id].meta.at).map((id) => ({ ch: 'p:' + id, name: F[id].meta.name }));
+      const groupOf = (ch) => ch.startsWith('g:') && live.groups.find((g) => g.id === ch.slice(2));
+      const chan = () => { const c = S.ch || 'team'; return c === 'team' || groupOf(c) || (c.startsWith('p:') && F[c.slice(2)]?.meta.at) ? c : 'team'; }; // the channel on screen, if it still exists
+      const unread = () => Object.values(live.unread).reduce((n, x) => n + x, 0);
+      function openCh(ch) {
+        S.ch = ch;
+        save();
+        select('chat');
+      }
+      function chansHtml() {
+        const cur = chan(), n = (ch) => (live.unread[ch] ? `<span class="n">${live.unread[ch] > 99 ? '99+' : live.unread[ch]}</span>` : '');
+        const item = (ch, icon, name) => `<button type="button" class="item" data-ch="${esc(ch)}"${ch === cur ? ' aria-current="page"' : ''}><span class="ti" aria-hidden="true">${icon}</span><span class="tt">${esc(name)}</span>${n(ch)}</button>`;
+        const groups = [...live.groups].sort((a, b) => a.name.localeCompare(b.name)), ps = projects();
+        return `<p class="side-h">팀</p>${item('team', '💬', '팀 전체')}
+          <p class="side-h">그룹 채팅</p>${groups.map((g) => item('g:' + g.id, '👥', g.name)).join('')}<button type="button" class="side-btn" data-act="group"><span aria-hidden="true">＋</span> 새 그룹 채팅</button>
+          <p class="side-h">프로젝트 채팅</p>${ps.map((x) => item(x.ch, '📁', x.name)).join('') || '<p class="hint">팀 기준이 있는 폴더마다 프로젝트 채팅이 생겨요.</p>'}`;
+      }
+      const names = (ids) => ids.map((c) => live.members[c]?.name).filter(Boolean);
       function renderChat() {
-        const log = $('#log'), on = Object.values(live.members).filter((m) => live.online.has(m.client));
-        $('#chat-who').textContent = live.ready ? `지금 ${on.length}명 접속 중 · ${on.map((m) => m.name).join(', ')}` : '팀 채팅에 연결하는 중…';
+        const ch = chan(), log = $('#log'), g = groupOf(ch), f = ch.startsWith('p:') && F[ch.slice(2)];
+        const c = live.chans[ch] || (live.chans[ch] = { msgs: [], loaded: false }), last = c.msgs.at(-1);
+        if (c.loaded && document.visibilityState === 'visible') { // seen: off the unread count, and remembered for the next connect
+          live.unread[ch] = 0;
+          if (last && (S.read ||= {})[ch] !== last.id) { S.read[ch] = last.id; save(); }
+        }
+        put($('#chans'), chansHtml());
+        const on = Object.values(live.members).filter((m) => live.online.has(m.client));
+        const title = g ? g.name : f ? f.meta.name : '팀 채팅';
+        $('#chat-h').innerHTML = esc(title) + (f ? ' <small>프로젝트 채팅</small>' : g ? ' <small>그룹 채팅</small>' : '');
+        $('#chat-who').textContent = !live.ready ? '채팅에 연결하는 중…'
+          : g ? `멤버 ${g.members.length}명 · ${names(g.members).join(', ')} · 이 멤버에게만 보여요`
+          : f ? `‘${f.meta.name}’ 폴더 이야기를 나누는 곳이에요 · 팀원 모두 볼 수 있어요`
+          : `지금 ${on.length}명 접속 중 · ${on.map((m) => m.name).join(', ')}`;
+        put($('#chat-act'), g ? btn('groupEdit', '멤버 추가', 'ghost') + btn('groupLeave', '나가기', 'ghost danger') : f ? `<button type="button" class="ghost" data-act="open" data-path="${f.meta.id}">폴더 보기</button>` : '');
+        $('#say-text').placeholder = `${g ? g.name : f ? f.meta.name : 'Vanguard 팀'}에 메시지 보내기`;
         $('#say-text').disabled = !live.ready;
-        if (live.drawn === live.msgs.length) return;
+        if (live.drawnCh !== ch) { live.drawnCh = ch; live.drawn = -1; }
+        if (!c.loaded) {
+          if (live.ready && !c.asked) { c.asked = true; live.ws.send(JSON.stringify({ t: 'history', ch })); }
+          if (live.drawn !== -2) { log.innerHTML = '<p class="log-empty">메시지를 불러오는 중…</p>'; live.drawn = -2; }
+          return;
+        }
+        const msgs = c.msgs;
+        if (live.drawn === msgs.length) return;
         const stick = live.drawn < 0 || log.scrollHeight - log.scrollTop - log.clientHeight < 120;
-        if (live.drawn < 0 || live.drawn > live.msgs.length) { log.innerHTML = live.msgs.length ? '' : '<p class="log-empty">아직 메시지가 없어요. 첫 메시지를 남겨 보세요.</p>'; live.drawn = 0; }
-        if (live.drawn === 0 && live.msgs.length) log.innerHTML = '';
-        log.insertAdjacentHTML('beforeend', live.msgs.slice(live.drawn).map((m, i) => bubble(m, live.msgs[live.drawn + i - 1])).join(''));
-        live.drawn = live.msgs.length;
+        if (live.drawn < 0 || live.drawn > msgs.length) { log.innerHTML = msgs.length ? '' : '<p class="log-empty">아직 메시지가 없어요. 첫 메시지를 남겨 보세요.</p>'; live.drawn = 0; }
+        if (live.drawn === 0 && msgs.length) log.innerHTML = '';
+        log.insertAdjacentHTML('beforeend', msgs.slice(live.drawn).map((m, i) => bubble(m, msgs[live.drawn + i - 1])).join(''));
+        live.drawn = msgs.length;
         if (stick) log.scrollTop = log.scrollHeight;
+      }
+      // the group dialog: a new group (no id) or adding members to one I'm in
+      const gform = () => $('#group-form');
+      function groupDialog(g) {
+        const form = gform(), others = Object.values(live.members).filter((m) => m.client !== S.id).sort((a, b) => a.name.localeCompare(b.name));
+        form.reset();
+        form.dataset.id = g ? g.id : '';
+        form.elements.name.value = g ? g.name : '';
+        $('#group-h').textContent = g ? `‘${g.name}’ 멤버 추가` : '새 그룹 채팅';
+        $('#group-p').textContent = g ? '추가할 팀원을 고르세요. 이름도 바꿀 수 있어요.' : '함께 이야기할 팀원을 고르세요. 그룹 채팅은 고른 팀원에게만 보여요.';
+        $('#group-go').textContent = g ? '저장' : '만들기';
+        $('#group-err').textContent = '';
+        $('#group-who').innerHTML = '<legend>팀원</legend>' + (others.length ? others.map((m) => {
+          const inIt = g && g.members.includes(m.client);
+          return `<label>${avatar(m.client, m.name)}<span class="tt">${esc(m.name)}</span><input type="checkbox" name="m" value="${esc(m.client)}"${inIt ? ' checked disabled' : ''} /></label>`;
+        }).join('') : '<p class="hint">아직 다른 팀원이 없어요. 팀원이 Companior에 한 번 연결하면 여기에 보여요.</p>');
+        $('#group').showModal();
       }
 
       // ---- render ----
@@ -698,10 +869,24 @@ import CompaniorMark from '../../components/CompaniorMark.astro';
           ${shown.length > CAP ? `<p class="hint">나머지 ${(shown.length - CAP).toLocaleString()}개는 줄였어요. 위에서 상태로 걸러 보세요.</p>` : ''}
           <p class="hint">${into ? '‘받기’는 팀 기준의 파일을 내 폴더에 넣어요. 내용이 다른 파일은 팀 쪽으로 바뀌고, 바뀌기 전 파일은 폴더 안 .companior-replaced에 남아요. 내 폴더에만 있는 파일은 그대로 둬요.' : '이 브라우저에서 ‘받기’를 누르면 파일이 다운로드 폴더로 내려와요. Chrome, Edge, Arc에서는 내 폴더에 바로 넣어 줘요.'} 점(.)으로 시작하는 파일과 node_modules는 비교에서 빼요.</p>`;
       }
+      function backups(f) {
+        if (!f.handle || !folder(f.handle) || f.perm !== 'granted' || f.err) return '';
+        const b = f.backups, make = `<div class="tools">${btn('backup', '지금 백업 만들기', 'ghost')}</div>`;
+        if (b === 'old') return `<h2 class="sec">백업</h2><p class="hint">이 Mac 앱은 백업을 다룰 수 없어요. Companior 사이트에서 Mac 앱을 새로 받아 주세요.</p>`;
+        if (!b) return `<h2 class="sec">백업</h2><p class="hint">백업을 확인하는 중이에요.</p>`;
+        const head = `<h2 class="sec">백업 <small>${b.length ? `${b.length}개 · ${size(b.reduce((n, x) => n + x.bytes, 0))} · ` : ''}폴더 안 .companior-replaced, 이 컴퓨터에만 있어요</small></h2>`;
+        if (!b.length) return head + '<p class="hint">아직 백업이 없어요. ‘지금 백업 만들기’를 누르면 지금 폴더의 파일을 모두 복사해 둬요. 파일 받기나 실시간 공유로 바뀌거나 지워진 파일도 여기에 쌓여요.</p>' + make;
+        const act = (a, path, label) => `<button type="button" class="ghost get" data-act="${a}" data-path="${esc(path)}">${label}</button>`;
+        return head + `<ul class="team backups">${b.map((x) => {
+          const mine = x.stamp.endsWith('-backup'), key = f.meta.id + ':b:' + x.stamp;
+          const files = `<details data-key="${esc(key)}"${opened.has(key) ? ' open' : ''}><summary>파일 보기</summary><ul>${x.files.map(([p, n]) => `<li><span class="path">${esc(p)}</span><small class="seen">${size(n)}</small>${act('restore', x.stamp + '/' + p, '이 파일만 되돌리기')}</li>`).join('')}</ul>${x.n > x.files.length ? `<p class="hint">외 ${(x.n - x.files.length).toLocaleString()}개</p>` : ''}</details>`;
+          return `<li><span class="tag t-${mine ? 'green' : 'gray'}">${mine ? '직접 만든 백업' : '바뀌기 전 파일'}</span><span class="who">${when.format(stampAt(x.stamp))}</span><small class="seen">파일 ${x.n.toLocaleString()}개 · ${size(x.bytes)}</small>${act('restore', x.stamp, '되돌리기')}${act('forget', x.stamp, '지우기')}${files}</li>`;
+        }).join('')}</ul>${make}`;
+      }
       function body(f) {
         const name = esc(f.meta.name);
         if (f.publishing) return `<p class="loading" id="progress">팀 기준으로 올리는 중…</p>`;
-        if (f.receiving) return `<p class="loading" id="progress">파일 받는 중…</p>`;
+        if (f.receiving) return `<p class="loading" id="progress">${f.receiving === true ? '파일 받는 중…' : f.receiving}</p>`;
         if (!f.handle) return callout('이 컴퓨터의 폴더를 연결하세요', `연결하면 ‘${name}’ 팀 기준과 다른 파일을 바로 보여 주고, 팀 파일을 받을 수 있어요. 비교만 하는 동안에는 파일 내용이 컴퓨터를 떠나지 않아요.`, btn('link', '폴더 연결'));
         if (f.perm !== 'granted') return callout('폴더를 다시 읽을 수 있게 허용해 주세요', '브라우저를 다시 열면 한 번 더 허용이 필요해요. ‘방문할 때마다 허용’을 고르면 다음부터 묻지 않아요.', btn('grant', '폴더 읽기 허용'));
         if (f.err === 'many') return callout('파일이 2만 개를 넘어요', '한 폴더에서 비교할 수 있는 파일은 2만 개까지예요. 더 작은 하위 폴더를 연결해 주세요.', btn('link', '다른 폴더로 연결'));
@@ -721,8 +906,8 @@ import CompaniorMark from '../../components/CompaniorMark.astro';
         const snapHint = f.handle && !auto && f.local ? `<p class="hint">이 브라우저는 폴더가 바뀐 것을 스스로 알 수 없어서, 폴더를 가져온 순간의 내용으로 비교해요. 팀 기준이 바뀌면 자동으로 다시 비교해요. 내 파일을 바꿨다면 ‘폴더 다시 읽기’를 눌러 주세요. Chrome, Edge, Arc에서는 파일이 바뀔 때도 자동으로 다시 비교해요.</p>` : '';
         return `<div class="doc-icon" aria-hidden="true">📁</div><h1 class="doc-title">${esc(m.name)}</h1>
           <p class="meta">${m.at ? `${esc(m.by || '팀원')}님이 ${when.format(m.at)}에 올린 팀 기준 · 파일 ${m.count.toLocaleString()}개 · ${size(m.bytes)}` : '팀 기준을 준비하고 있어요'}</p>
-          <div class="tools">${f.handle ? `<span class="local">내 폴더 <b>${esc(f.handle.name || '데모 폴더')}</b></span>${how}${sharing}${auto ? btn('rescan', '다시 비교', 'ghost') + btn('link', '다른 폴더로 연결', 'ghost') : btn('link', '폴더 다시 읽기', 'ghost')}` : ''}${btn('remove', '팀에서 빼기', 'ghost danger')}</div>
-          ${body(f)}${snapHint}${team(f)}`;
+          <div class="tools">${f.handle ? `<span class="local">내 폴더 <b>${esc(f.handle.name || '데모 폴더')}</b></span>${how}${sharing}${auto ? btn('rescan', '다시 비교', 'ghost') + btn('link', '다른 폴더로 연결', 'ghost') : btn('link', '폴더 다시 읽기', 'ghost')}` : ''}${m.at && S.key ? btn('talk', `프로젝트 채팅${live.unread['p:' + m.id] ? ` ${live.unread['p:' + m.id]}` : ''}`, 'ghost') : ''}${btn('remove', '팀에서 빼기', 'ghost danger')}</div>
+          ${body(f)}${snapHint}${team(f)}${backups(f)}`;
       }
       function render() {
         const chat = S.sel === 'chat' && !!S.key;
@@ -738,12 +923,13 @@ import CompaniorMark from '../../components/CompaniorMark.astro';
         for (const id in F) report(id);
         $('#view').hidden = chat;
         $('#chat').hidden = !chat;
-        if (chat) { if (document.visibilityState === 'visible') live.unread = 0; renderChat(); } else put($('#view'), view());
-        $('#crumb').textContent = chat ? '팀 채팅' : F[S.sel] ? F[S.sel].meta.name : 'Companior';
+        if (chat) renderChat(); else put($('#view'), view());
+        $('#crumb').textContent = chat ? '채팅' : F[S.sel] ? F[S.sel].meta.name : 'Companior';
         $('#chat-link').toggleAttribute('aria-current', chat);
         $('#chat-link').hidden = !S.key;
-        $('#unread').hidden = !live.unread;
-        $('#unread').textContent = live.unread > 99 ? '99+' : live.unread;
+        const u = unread();
+        $('#unread').hidden = !u;
+        $('#unread').textContent = u > 99 ? '99+' : u;
         const cs = !S.key ? 'off' : online === false ? 'offline' : 'ok';
         $('#conn').dataset.state = cs;
         $('#conn-text').textContent = { off: '연결되지 않았어요', ok: `${S.me || '팀원'}님, Vanguard에 연결됨`, offline: '서버에 닿지 못했어요' }[cs];
@@ -753,12 +939,14 @@ import CompaniorMark from '../../components/CompaniorMark.astro';
         if (navigator.setAppBadge) (total ? navigator.setAppBadge(total) : navigator.clearAppBadge()).catch(() => {});
         if (mac && badged !== total) native('badge', { n: (badged = total) }); // the Mac app's menu bar and Dock icon
       }
-      const select = (id) => { S.sel = id; save(); filter = 'all'; if (location.hash !== '#' + id) history.replaceState(null, '', '#' + id); setNav(false); render(); if (id === 'chat') { $('#log').scrollTop = $('#log').scrollHeight; $('#say-text').focus(); } };
+      const select = (id) => { S.sel = id; save(); filter = 'all'; if (F[id]) backupsOf(id); if (location.hash !== '#' + id) history.replaceState(null, '', '#' + id); setNav(false); render(); if (id === 'chat') { $('#log').scrollTop = $('#log').scrollHeight; $('#say-text').focus(); } };
 
       // ---- events ----
       document.addEventListener('click', (e) => {
         const a = e.target.closest('[data-act]');
         if (a) return acts[a.dataset.act](a.dataset.path);
+        const ch = e.target.closest('[data-ch]');
+        if (ch) return openCh(ch.dataset.ch);
         const c = e.target.closest('[data-filter]');
         if (c) { filter = c.dataset.filter; render(); }
       });
@@ -767,7 +955,7 @@ import CompaniorMark from '../../components/CompaniorMark.astro';
         e.preventDefault();
         const box = $('#say-text'), text = box.value.trim();
         if (!text || !live.ready) return;
-        live.ws.send(JSON.stringify({ t: 'say', text }));
+        live.ws.send(JSON.stringify({ t: 'say', text, ch: chan() }));
         box.value = '';
         $('#log').scrollTop = $('#log').scrollHeight;
       });
@@ -778,6 +966,18 @@ import CompaniorMark from '../../components/CompaniorMark.astro';
       $('#scrim').onclick = () => setNav(false);
       document.addEventListener('keydown', (e) => e.key === 'Escape' && setNav(false));
 
+      $('#group-cancel').onclick = () => $('#group').close();
+      gform().addEventListener('submit', (ev) => {
+        ev.preventDefault();
+        const form = gform(), id = form.dataset.id, name = form.elements.name.value.trim();
+        const members = [...form.querySelectorAll('input[name=m]:checked:not(:disabled)')].map((x) => x.value);
+        if (!live.ready) return ($('#group-err').textContent = '채팅에 연결된 뒤에 다시 시도해 주세요.');
+        if (!name) return ($('#group-err').textContent = '그룹 이름을 넣어 주세요.');
+        if (!id && !members.length) return ($('#group-err').textContent = '함께할 팀원을 한 명 이상 골라 주세요.');
+        live.ws.send(JSON.stringify({ t: 'group', ...(id ? { id } : {}), name, members }));
+        $('#group').close();
+        if (id) toast('그룹을 저장했어요');
+      });
       const connect = $('#connect'), cform = $('#connect-form');
       $('#connect-cancel').onclick = () => connect.close();
       $('#conn-btn').onclick = () => {
@@ -786,7 +986,7 @@ import CompaniorMark from '../../components/CompaniorMark.astro';
         save();
         for (const id in F) { F[id].obs?.disconnect(); delete F[id]; }
         live.ws?.close();
-        Object.assign(live, { msgs: [], drawn: -1, members: {}, status: {}, online: new Set(), unread: 0 });
+        Object.assign(live, { chans: {}, drawn: -1, groups: [], members: {}, status: {}, online: new Set(), unread: {} });
         pulled = false;
         online = null;
         render();
@@ -1009,12 +1209,33 @@ import CompaniorMark from '../../components/CompaniorMark.astro';
       .team details .path { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12px; }
       .team details .hint { margin: 4px 0 0; }
       .table .act { width: 1%; text-align: right; }
-      .table .get { height: 24px; padding: 0 8px; font-size: 13px; color: var(--blue); }
+      .table .get, .team .get { height: 24px; padding: 0 8px; font-size: 13px; color: var(--blue); }
+      .backups .seen { width: auto; }
+      .backups details .path { flex: 1; }
       .team .seen { width: 132px; text-align: right; font-size: 12px; color: var(--soft); white-space: nowrap; }
 
-      /* chat: its own scroller, composer pinned to the bottom of the window */
-      .chat { display: flex; flex-direction: column; height: calc(100svh - 46px); max-width: 860px; margin: 0 auto; padding: 0 clamp(16px, 5vw, 48px); }
-      .chat-head { padding: 20px 0 12px; border-bottom: 1px solid var(--line); }
+      /* chat: the channel list, then the open channel with its own scroller and the composer pinned to the bottom */
+      .chat { display: grid; grid-template-columns: 232px minmax(0, 1fr); height: calc(100svh - 46px); max-width: 1120px; margin: 0 auto; }
+      .chat[hidden] { display: none; }
+      .chans { overflow-y: auto; padding: 8px 10px 16px; border-right: 1px solid var(--line); }
+      .chans .item { width: 100%; border: 0; background: none; font: inherit; text-align: left; cursor: pointer; }
+      .chans .item:hover { background: var(--hover); }
+      .chans .item[aria-current] { background: var(--press); color: var(--ink); }
+      .chans .hint { margin: 2px 8px 6px; font-size: 12px; }
+      .chans .ti { width: 18px; }
+      .chans .side-btn { width: 100%; }
+      .room { display: flex; flex-direction: column; min-width: 0; min-height: 0; padding: 0 clamp(16px, 4vw, 40px); }
+      .chat-head { display: flex; align-items: flex-start; gap: 12px; padding: 20px 0 12px; border-bottom: 1px solid var(--line); }
+      .chat-head > div:first-child { flex: 1; min-width: 0; }
+      .chat-head h1 small { margin-left: 6px; font-size: 13px; font-weight: 500; letter-spacing: 0; color: var(--soft); }
+      .chat-act { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 4px; }
+      .pick { display: grid; gap: 2px; max-height: 260px; overflow-y: auto; margin: 0; padding: 0; border: 0; }
+      .pick legend { margin-bottom: 6px; padding: 0; font-size: 13px; color: var(--soft); }
+      .pick label { display: flex; align-items: center; gap: 10px; min-height: 40px; padding: 0 8px; border-radius: 6px; font-size: 14px; cursor: pointer; }
+      .pick label:hover { background: var(--hover); }
+      .pick .tt { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+      .pick input { width: 16px; height: 16px; accent-color: var(--blue); }
+      .pick .hint { margin: 0; }
       .chat-head h1 { margin: 0; font-size: 22px; font-weight: 700; letter-spacing: -0.02em; }
       .chat-head p { margin: 2px 0 0; font-size: 13px; color: var(--soft); }
       .log { flex: 1; min-height: 0; overflow-y: auto; padding: 12px 0; overscroll-behavior: contain; }
@@ -1070,6 +1291,12 @@ import CompaniorMark from '../../components/CompaniorMark.astro';
         .doc-title { font-size: 30px; }
         .tools .danger { margin-left: 0; }
         .verdict .primary, .callout .primary { width: 100%; }
+        .chat { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); }
+        .chans { display: flex; gap: 4px; overflow: auto hidden; padding: 8px 12px; border-right: 0; border-bottom: 1px solid var(--line); scrollbar-width: none; }
+        .chans .side-h, .chans .hint { display: none; }
+        .chans .item, .chans .side-btn { width: auto; flex: none; white-space: nowrap; }
+        .room { padding: 0 16px; }
+        .chat-head { flex-wrap: wrap; }
       }
       @media (pointer: coarse) {
         .item, .side-btn, .ghost, .icon-btn, .primary { min-height: 44px; }

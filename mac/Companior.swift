@@ -10,6 +10,7 @@ import WebKit
 
 let base = URL(string: UserDefaults.standard.string(forKey: "url") ?? "https://companior.gdotgear.services/app/")!
 let BIG = 64 << 20, EDGE = 8 << 20, MAX_FILES = 20000 // the same limits as app.astro
+let STAMP = "^[0-9]{4}(-[0-9]{2}){5}(-backup)?$" // a backup folder's name: its UTC time, -backup when made by hand
 
 struct Err: Error { let why: String; init(_ why: String) { self.why = why } }
 
@@ -36,25 +37,27 @@ func fingerprint(_ path: String, _ size: Int) throws -> String {
   } else { while let d = try f.read(upToCount: 1 << 20), !d.isEmpty { h.update(data: d) } }
   return hex(h.finalize())
 }
+// Every file the compare counts under dir, as (relative path, full path, stat). Symlinks are not followed.
+func walk(_ dir: String, _ prefix: String = "", _ body: (String, String, stat) throws -> Void) throws {
+  guard let d = opendir(dir) else { throw Err("read") }
+  defer { closedir(d) }
+  while let e = readdir(d) {
+    let name = withUnsafePointer(to: &e.pointee.d_name) { String(cString: UnsafeRawPointer($0).assumingMemoryBound(to: CChar.self)) }
+    let path = dir + "/" + name
+    guard !skip(name), let s = info(path) else { continue } // skip() also drops "." and ".."
+    if kind(s) == S_IFDIR { try walk(path, prefix + name + "/", body) }
+    if kind(s) == S_IFREG { try body(prefix + name, path, s) }
+  }
+}
 // { path: [size, mtime ms, fingerprint] } for every file under root. A file whose size and time match `cache` keeps its fingerprint.
 func scan(_ root: String, _ cache: [String: [Any]]) throws -> [String: [Any]] {
   var out: [String: [Any]] = [:]
-  func walk(_ dir: String, _ prefix: String) throws {
-    guard let d = opendir(dir) else { throw Err("read") }
-    defer { closedir(d) }
-    while let e = readdir(d) {
-      let name = withUnsafePointer(to: &e.pointee.d_name) { String(cString: UnsafeRawPointer($0).assumingMemoryBound(to: CChar.self)) }
-      let path = dir + "/" + name
-      guard !skip(name), let s = info(path) else { continue } // skip() also drops "." and ".."
-      if kind(s) == S_IFDIR { try walk(path, prefix + name + "/") }
-      guard kind(s) == S_IFREG else { continue } // symlinks are not followed
-      if out.count >= MAX_FILES { throw Err("too-many") }
-      let size = Int(s.st_size), at = Int(s.st_mtimespec.tv_sec) * 1000 + s.st_mtimespec.tv_nsec / 1_000_000
-      if let c = cache[prefix + name], c.count == 3, c[0] as? Int == size, c[1] as? Int == at { out[prefix + name] = c; continue }
-      out[prefix + name] = try autoreleasepool { [size, at, try fingerprint(path, size)] }
-    }
+  try walk(root) { rel, path, s in
+    if out.count >= MAX_FILES { throw Err("too-many") }
+    let size = Int(s.st_size), at = Int(s.st_mtimespec.tv_sec) * 1000 + s.st_mtimespec.tv_nsec / 1_000_000
+    if let c = cache[rel], c.count == 3, c[0] as? Int == size, c[1] as? Int == at { out[rel] = c; return }
+    out[rel] = try autoreleasepool { [size, at, try fingerprint(path, size)] }
   }
-  try walk(root, "")
   return out
 }
 // A path the page names is only ever a file the compare itself would list: no empty, dot or node_modules parts.
@@ -112,6 +115,63 @@ func remove(_ root: String, _ parts: [String], _ hash: String, _ stamp: String) 
   return "kept"
 }
 
+// ---- backups: .companior-replaced/<stamp>/ = what receiving, live sharing or a restore replaced (<stamp> = UTC time),
+// and whole-folder backups made by hand (<stamp>-backup). The folder's own compare skips it (a dot name). ----
+let KEEP = ".companior-replaced"
+// [{ stamp, n, bytes, files: the first 200 [path, size] }], newest first
+func backups(_ root: String) -> [[String: Any]] {
+  guard let keep = try? descend(root, [KEEP], create: false), let d = opendir(keep) else { return [] }
+  defer { closedir(d) }
+  var out: [[String: Any]] = []
+  while let e = readdir(d) {
+    let stamp = withUnsafePointer(to: &e.pointee.d_name) { String(cString: UnsafeRawPointer($0).assumingMemoryBound(to: CChar.self)) }
+    guard stamp.range(of: STAMP, options: .regularExpression) != nil, let s = info(keep + "/" + stamp), kind(s) == S_IFDIR else { continue }
+    var n = 0, bytes = 0, files: [[Any]] = []
+    try? walk(keep + "/" + stamp) { rel, _, s in n += 1; bytes += Int(s.st_size); if files.count < 200 { files.append([rel, Int(s.st_size)]) } }
+    out.append(["stamp": stamp, "n": n, "bytes": bytes, "files": files])
+  }
+  return out.sorted { ($0["stamp"] as! String) > ($1["stamp"] as! String) }
+}
+// Copy (an APFS clone where it can: instant and no extra space) one file, never over an existing one.
+func clone(_ from: String, _ to: String) throws { if copyfile(from, to, nil, copyfile_flags_t(COPYFILE_CLONE | COPYFILE_EXCL | COPYFILE_NOFOLLOW)) != 0 { throw Err("write") } }
+// The whole folder, as the compare sees it, into .companior-replaced/<stamp>/ -> how many files
+func snapshot(_ root: String, _ stamp: String) throws -> Int {
+  var n = 0
+  try walk(root) { rel, path, _ in
+    let parts = rel.split(separator: "/").map(String.init)
+    try clone(path, try descend(root, [KEEP, stamp] + parts.dropLast(), create: true) + "/" + parts.last!)
+    n += 1
+  }
+  return n
+}
+// Put files of backup `stamp` back (rel nil = all of them). A file in the folder that differs is first moved into
+// .companior-replaced/<now>/, so a restore can be undone too -> how many files were put back.
+func restore(_ root: String, _ stamp: String, _ rel: [String]?, _ now: String) throws -> Int {
+  let from = try descend(root, [KEEP, stamp], create: false)
+  var rels: [String] = []
+  if let rel { rels = [rel.joined(separator: "/")] } else { try walk(from) { r, _, _ in rels.append(r) } }
+  var n = 0
+  for r in rels {
+    guard let parts = safe(r) else { continue }
+    let src = try descend(from, parts.dropLast(), create: false) + "/" + parts.last!
+    guard let s = info(src), kind(s) == S_IFREG else { throw Err("read") }
+    let dst = try descend(root, parts.dropLast(), create: true) + "/" + parts.last!
+    if let c = info(dst) {
+      guard kind(c) == S_IFREG else { throw Err("write") }
+      if c.st_size == s.st_size, (try? fingerprint(dst, Int(c.st_size))) == (try? fingerprint(src, Int(s.st_size))) { continue } // already the same
+      guard rename(dst, try descend(root, [KEEP, now] + parts.dropLast(), create: true) + "/" + parts.last!) == 0 else { throw Err("write") }
+    }
+    try clone(src, dst)
+    n += 1
+  }
+  return n
+}
+// Delete backup `stamp` for good. Never through a symlink: descend() refuses one, and removeItem removes links, not targets.
+func forget(_ root: String, _ stamp: String) throws {
+  let dir = try descend(root, [KEEP, stamp], create: false)
+  try FileManager.default.removeItem(atPath: dir)
+}
+
 func check() { // mac/build.sh runs this: Companior --check
   let t = NSTemporaryDirectory() + "companior-check-\(getpid())", fm = FileManager.default
   for d in ["/sub/.hidden", "/node_modules"] { try! fm.createDirectory(atPath: t + d, withIntermediateDirectories: true) }
@@ -125,6 +185,16 @@ func check() { // mac/build.sh runs this: Companior --check
   precondition((try? remove(t, ["a.txt"], "00", "s")) == nil, "remove() moved a file that is not the one named")
   precondition(try! remove(t, ["a.txt"], "ba7816bf8f01cfea414140de5dae2223", "s") == "kept" && info(t + "/a.txt") == nil && info(t + "/.companior-replaced/s/a.txt") != nil, "remove()")
   precondition(try! remove(t, ["no", "x"], "00", "s") == "ok", "remove() of a missing file")
+  try! fm.removeItem(atPath: t + "/.companior-replaced")
+  try! Data("abc".utf8).write(to: URL(fileURLWithPath: t + "/a.txt"))
+  let b = "2026-01-01-00-00-00-backup", now = "2026-01-02-00-00-00"
+  precondition(try! snapshot(t, b) == 2 && backups(t).first?["n"] as? Int == 2, "snapshot()")
+  try! Data("changed".utf8).write(to: URL(fileURLWithPath: t + "/a.txt"))
+  precondition(try! restore(t, b, nil, now) == 1, "restore() put back more than the changed file")
+  precondition(String(data: fm.contents(atPath: t + "/a.txt")!, encoding: .utf8) == "abc" && fm.fileExists(atPath: t + "/.companior-replaced/" + now + "/a.txt"), "restore() content / undo copy")
+  precondition(backups(t).map { $0["stamp"] as! String } == [b, now].sorted(by: >), "backups() order")
+  try! forget(t, b)
+  precondition(backups(t).count == 1, "forget()")
   try! fm.removeItem(atPath: t)
   print("ok")
 }
@@ -251,12 +321,22 @@ func check() { // mac/build.sh runs this: Companior --check
       let cache = a["cache"] as? [String: [Any]] ?? [:]
       return try await Task.detached { try scan(root, cache) }.value
     }
+    if op == "backups" { return await Task.detached { backups(root) }.value }
+    if op.hasPrefix("backup-") {
+      guard let stamp = a["stamp"] as? String, stamp.range(of: STAMP, options: .regularExpression) != nil else { throw Err("bad") }
+      if op == "backup-make" { return try await Task.detached { try snapshot(root, stamp) }.value }
+      if op == "backup-forget" { try forget(root, stamp); return nil }
+      guard op == "backup-restore", let now = a["now"] as? String, now.range(of: STAMP, options: .regularExpression) != nil else { throw Err("bad") }
+      let rel = (a["rel"] as? String).flatMap(safe)
+      if a["rel"] != nil && rel == nil { throw Err("bad") }
+      return try await Task.detached { try restore(root, stamp, rel, now) }.value
+    }
     guard let parts = (a["rel"] as? String).flatMap(safe), let hash = a["hash"] as? String, hash.range(of: "^[0-9a-f]{32}$", options: .regularExpression) != nil,
           let key = a["key"] as? String else { throw Err("bad") }
     var req = URLRequest(url: URL(string: "/api/files/" + hash, relativeTo: base)!)
     req.setValue(key, forHTTPHeaderField: "x-board-key")
     if op == "put" { return try await send(root, parts, hash, req) }
-    guard let stamp = a["stamp"] as? String, stamp.range(of: "^[0-9-]{1,32}$", options: .regularExpression) != nil else { throw Err("bad") }
+    guard let stamp = a["stamp"] as? String, stamp.range(of: STAMP, options: .regularExpression) != nil else { throw Err("bad") }
     if op == "get" { return try await fetch(root, parts, hash, stamp, req) }
     if op == "del" { return try remove(root, parts, hash, stamp) }
     throw Err("bad")
