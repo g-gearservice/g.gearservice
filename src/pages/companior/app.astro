@@ -59,6 +59,7 @@ import CompaniorMark from '../../components/CompaniorMark.astro';
             <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2.5 4h11M2.5 8h11M2.5 12h11" /></svg>
           </button>
           <span class="crumb" id="crumb">Companior</span>
+          <button type="button" class="pill-new" id="update" hidden></button>
           <a class="ghost top-link" href="https://gdotgear.services/untitledboard/">Untitledboard 열기</a>
         </header>
         <div class="doc" id="view" aria-live="polite"></div>
@@ -296,7 +297,7 @@ import CompaniorMark from '../../components/CompaniorMark.astro';
         }
         f.busy = false;
         if (F[id]) render();
-        if (f.again) { f.again = false; rescan(id); } else { sync(id); if (S.sel === id) backupsOf(id); }
+        if (f.again) { f.again = false; rescan(id); } else { sync(id); if (S.sel === id || Date.now() - (f.swept || 0) > 6 * 36e5) backupsOf(id); } // every folder is swept at least every 6 hours
       }
 
       // ---- live sharing: a three-way merge of my folder (local), the baseline (team) and where they last agreed (base) ----
@@ -520,11 +521,22 @@ import CompaniorMark from '../../components/CompaniorMark.astro';
         },
         forget: (h, stamp) => (h.mac ? native('backup-forget', { root: h.mac, stamp }) : h.getDirectoryHandle(KEEP).then((k) => k.removeEntry(stamp, { recursive: true }))),
       };
+      // List a folder's backups, and delete the ones older than 30 days unless that is switched off for the folder (S.keepAll)
+      const KEEP_DAYS = 30, old = (b) => Date.now() - stampAt(b.stamp) > KEEP_DAYS * 864e5;
       async function backupsOf(id) {
         const f = F[id];
         if (!f || !f.handle || !folder(f.handle) || f.perm !== 'granted') return;
-        f.backups = await bk.list(f.handle).catch((e) => (e.message === 'bad' ? 'old' : [])); // 'old' = a Mac app from before backups
-        if (F[id]) render();
+        f.swept = Date.now();
+        let list = await bk.list(f.handle).catch((e) => (e.message === 'bad' ? 'old' : [])); // 'old' = a Mac app from before backups
+        const due = Array.isArray(list) && !S.keepAll?.[id] && !f.receiving ? list.filter(old) : [];
+        if (due.length && (!f.handle.entries || demo || (await f.handle.queryPermission({ mode: 'readwrite' })) === 'granted')) {
+          const gone = [];
+          for (const b of due) if (await bk.forget(f.handle, b.stamp).then(() => true, () => false)) gone.push(b.stamp);
+          list = list.filter((b) => !gone.includes(b.stamp));
+        }
+        if (!F[id]) return;
+        f.backups = list;
+        render();
       }
       async function backupOp(id, label, run, done) {
         const f = F[id], h = f.handle;
@@ -621,6 +633,15 @@ import CompaniorMark from '../../components/CompaniorMark.astro';
           const id = S.sel, b = F[id].backups.find((x) => x.stamp === stamp);
           if (!(await ask('이 백업을 지울까요?', `${when.format(stampAt(stamp))} 백업의 파일 ${b.n.toLocaleString()}개(${size(b.bytes)})를 이 컴퓨터에서 완전히 지워요. 되돌릴 수 없어요.`, '백업 지우기', true))) return;
           backupOp(id, '백업 지우는 중…', (h) => bk.forget(h, stamp), () => '백업을 지웠어요');
+        },
+        async sweep() {
+          const id = S.sel, f = F[id], on = !!S.keepAll?.[id], due = Array.isArray(f.backups) ? f.backups.filter(old).length : 0;
+          if (on && due && !(await ask('30일 지난 백업을 자동으로 지울까요?', `지금 30일이 지난 백업 ${due}개가 바로 지워지고, 앞으로도 30일이 지나면 지워져요. 지운 백업은 되돌릴 수 없어요.`, '자동 정리 켜기', true))) return;
+          S.keepAll ||= {};
+          if (on) delete S.keepAll[id]; else S.keepAll[id] = true;
+          save();
+          toast(on ? '30일 지난 백업을 자동으로 정리해요' : '백업을 자동으로 지우지 않아요');
+          backupsOf(id);
         },
         group: () => groupDialog(),
         groupEdit: () => groupDialog(groupOf(chan())),
@@ -875,14 +896,15 @@ import CompaniorMark from '../../components/CompaniorMark.astro';
         if (b === 'old') return `<h2 class="sec">백업</h2><p class="hint">이 Mac 앱은 백업을 다룰 수 없어요. Companior 사이트에서 Mac 앱을 새로 받아 주세요.</p>`;
         if (!b) return `<h2 class="sec">백업</h2><p class="hint">백업을 확인하는 중이에요.</p>`;
         const head = `<h2 class="sec">백업 <small>${b.length ? `${b.length}개 · ${size(b.reduce((n, x) => n + x.bytes, 0))} · ` : ''}폴더 안 .companior-replaced, 이 컴퓨터에만 있어요</small></h2>`;
-        if (!b.length) return head + '<p class="hint">아직 백업이 없어요. ‘지금 백업 만들기’를 누르면 지금 폴더의 파일을 모두 복사해 둬요. 파일 받기나 실시간 공유로 바뀌거나 지워진 파일도 여기에 쌓여요.</p>' + make;
+        if (!b.length) return head + '<p class="hint">아직 백업이 없어요. ‘지금 백업 만들기’를 누르면 지금 폴더의 파일을 모두 복사해 둬요. 파일 받기나 실시간 공유로 바뀌거나 지워진 파일도 여기에 쌓여요.</p>' + make + sweepHint(f);
         const act = (a, path, label) => `<button type="button" class="ghost get" data-act="${a}" data-path="${esc(path)}">${label}</button>`;
         return head + `<ul class="team backups">${b.map((x) => {
           const mine = x.stamp.endsWith('-backup'), key = f.meta.id + ':b:' + x.stamp;
           const files = `<details data-key="${esc(key)}"${opened.has(key) ? ' open' : ''}><summary>파일 보기</summary><ul>${x.files.map(([p, n]) => `<li><span class="path">${esc(p)}</span><small class="seen">${size(n)}</small>${act('restore', x.stamp + '/' + p, '이 파일만 되돌리기')}</li>`).join('')}</ul>${x.n > x.files.length ? `<p class="hint">외 ${(x.n - x.files.length).toLocaleString()}개</p>` : ''}</details>`;
           return `<li><span class="tag t-${mine ? 'green' : 'gray'}">${mine ? '직접 만든 백업' : '바뀌기 전 파일'}</span><span class="who">${when.format(stampAt(x.stamp))}</span><small class="seen">파일 ${x.n.toLocaleString()}개 · ${size(x.bytes)}</small>${act('restore', x.stamp, '되돌리기')}${act('forget', x.stamp, '지우기')}${files}</li>`;
-        }).join('')}</ul>${make}`;
+        }).join('')}</ul>${make}${sweepHint(f)}`;
       }
+      const sweepHint = (f) => `<p class="hint">${S.keepAll?.[f.meta.id] ? '이 폴더의 백업은 자동으로 지우지 않아요.' : `${KEEP_DAYS}일이 지난 백업은 자동으로 지워요.`} <button type="button" class="link-btn" data-act="sweep">${S.keepAll?.[f.meta.id] ? '자동 정리 켜기' : '자동 정리 끄기'}</button></p>`;
       function body(f) {
         const name = esc(f.meta.name);
         if (f.publishing) return `<p class="loading" id="progress">팀 기준으로 올리는 중…</p>`;
@@ -934,6 +956,10 @@ import CompaniorMark from '../../components/CompaniorMark.astro';
         $('#conn').dataset.state = cs;
         $('#conn-text').textContent = { off: '연결되지 않았어요', ok: `${S.me || '팀원'}님, Vanguard에 연결됨`, offline: '서버에 닿지 못했어요' }[cs];
         $('#conn-btn').textContent = S.key ? '연결 끊기' : '연결하기';
+        const u2 = up.fresh ? '새 버전 적용' : up.mac === 'auto' ? 'Mac 앱 업데이트' : up.mac === 'manual' ? 'Mac 앱 새로 받기' : '';
+        $('#update').hidden = !u2;
+        $('#update').textContent = u2;
+        $('#update').title = up.fresh ? '새 버전이 배포됐어요. 누르면 다시 불러와요.' : up.mac === 'auto' ? 'Mac 앱 새 버전이 있어요. 누르면 업데이트하고 다시 열어요.' : up.mac === 'manual' ? '이 Mac 앱은 스스로 업데이트하지 못하는 버전이에요. 한 번만 새로 받아 응용 프로그램 폴더의 앱을 바꿔 주세요. 그다음부터는 저절로 업데이트돼요.' : '';
         // the count of differing files rides on the tab title and the installed app's Dock icon
         document.title = (total ? `(${total}) ` : '') + 'Companior';
         if (navigator.setAppBadge) (total ? navigator.setAppBadge(total) : navigator.clearAppBadge()).catch(() => {});
@@ -1041,13 +1067,65 @@ import CompaniorMark from '../../components/CompaniorMark.astro';
       // The room pushes baseline changes, so polling is the fallback: every 5 min while the socket is up; without it,
       // every 30s while visible and every 2 min while hidden (one KV read per pull). Folders the browser can't
       // observe (no FileSystemObserver) are re-walked every 30s; unchanged files are not re-hashed.
+      // ---- updates: every open copy of this page (browser tabs, installed apps, the Mac app's window) picks up a new
+      // deploy by itself. It compares this page's HTML as served now with what it was when it loaded; when it changed, the
+      // page reloads the moment it is out of sight and idle, or when the user presses the button in the top bar.
+      // The Mac app's native part has its own version (mac-version.json, from mac/build.sh): an app from before
+      // self-updates gets a download link once; after that it replaces itself (op 'update').
+      const up = { page: '', fresh: false, mac: '' }; // mac: '' | 'auto' (can update itself) | 'manual' (download it again)
+      const idle = () => !Object.values(F).some((f) => f.busy || f.receiving || f.publishing || f.syncing) && !document.querySelector('dialog[open]') && !$('#say-text').value.trim();
+      async function checkPage() {
+        try {
+          const t = await (await fetch(location.pathname + location.search, { cache: 'no-store' })).text();
+          const sig = hex(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(t)));
+          if (!up.page) up.page = sig; else if (sig !== up.page) up.fresh = true;
+        } catch {}
+        applyUpdates();
+      }
+      async function checkMac() {
+        if (!mac) return;
+        const have = await native('version').catch(() => 0); // before self-updates there is no 'version'
+        const want = (await fetch('../mac-version.json', { cache: 'no-store' }).then((r) => r.json()).catch(() => null))?.v || 0;
+        up.mac = want > have ? (have ? 'auto' : 'manual') : '';
+        applyUpdates();
+      }
+      function applyUpdates() {
+        const away = document.visibilityState === 'hidden' && idle();
+        if (up.fresh && away) return location.reload();
+        if (up.mac === 'auto' && away && !up.busy) return void macUpdate(true);
+        render();
+      }
+      // once at a time; on success the app quits and starts again. 'same' = the site had nothing newer after all
+      async function macUpdate(hidden) {
+        up.busy = true;
+        try { await native('update', { hidden }); } catch (e) {
+          up.mac = e.message === 'same' ? '' : 'manual';
+          if (!hidden) toast(up.mac ? 'Mac 앱을 스스로 업데이트하지 못했어요. 새로 받아 주세요.' : '이미 최신 Mac 앱이에요.');
+        }
+        up.busy = false;
+        render();
+      }
+      $('#update').onclick = () => {
+        if (up.fresh) return location.reload();
+        if (up.mac === 'manual') return void (location.href = '../Companior-mac.zip'); // opens in the browser, which downloads it
+        if (up.busy) return;
+        toast('Mac 앱을 업데이트하고 다시 여는 중이에요…');
+        macUpdate(false);
+      };
+
       let ticks = 0;
       setInterval(() => {
         ticks++;
         if (live.ready ? ticks % 10 === 0 : document.visibilityState === 'visible' || ticks % 4 === 0) pull();
         for (const id in F) F[id].obs ? sync(id) : rescan(id); // sync: a live share that failed part-way tries again
+        if (ticks % 20 === 0) checkPage(); // every 10 minutes
+        if (ticks % 120 === 0) checkMac(); // every hour
       }, 30000);
-      document.addEventListener('visibilitychange', () => { if (document.visibilityState !== 'visible') return; pull(); connectLive(); render(); });
+      document.addEventListener('visibilitychange', () => {
+        if (document.visibilityState !== 'visible') return applyUpdates(); // out of sight: a good moment to update
+        pull(); connectLive(); render(); checkPage();
+      });
+      setTimeout(() => { checkPage(); checkMac(); }, 3000);
 
       S.sel = location.hash.slice(1) || S.sel || '';
       render();
@@ -1142,6 +1220,9 @@ import CompaniorMark from '../../components/CompaniorMark.astro';
       .menu { display: none; }
       .crumb { padding: 2px 6px; font-size: 14px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
       .top-link { margin-left: auto; color: var(--soft); }
+      .pill-new { margin-left: auto; height: 28px; padding: 0 12px; border: 0; border-radius: 14px; background: var(--blue); color: #fff; font-size: 13px; font-weight: 500; white-space: nowrap; }
+      .pill-new:hover { background: var(--blue-h); }
+      .pill-new:not([hidden]) + .top-link { margin-left: 0; }
 
       .doc { max-width: 1040px; margin: 0 auto; padding: 0 clamp(20px, 7vw, 96px) 120px; }
       .doc-icon { margin-top: 56px; font-size: 64px; line-height: 1.2; }
