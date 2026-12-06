@@ -182,6 +182,13 @@ func shell(_ tool: String, _ args: [String]) throws {
   p.waitUntilExit()
   if p.terminationStatus != 0 { throw Err("update") }
 }
+let appName = "Companior \(Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "") (빌드 \(appVersion))"
+// the build the site has now (mac-version.json beside the page), nil when it can't be reached
+func latest() async -> Int? {
+  let req = URLRequest(url: URL(string: "../mac-version.json", relativeTo: base)!, cachePolicy: .reloadIgnoringLocalCacheData)
+  guard let (d, _) = try? await URLSession.shared.data(for: req), let j = try? JSONSerialization.jsonObject(with: d) as? [String: Any] else { return nil }
+  return j["v"] as? Int
+}
 // Put the newest build (Companior-mac.zip beside the page) in place of this app and start it again, hidden if asked.
 // ponytail: trusts HTTPS to the app's own site, as the page itself does; an ad hoc build has no signer to pin. With a
 // Developer ID build, check the new bundle's signer here too (SecStaticCodeCheckValidity with a requirement).
@@ -273,6 +280,30 @@ func check() { // mac/build.sh runs this: Companior --check
   @objc func open() { NSApp.activate(ignoringOtherApps: true); window.makeKeyAndOrderFront(nil) }
   @objc func reload() { web.load(URLRequest(url: base)) }
   @objc func login() { let s = SMAppService.mainApp; try? (s.status == .enabled ? s.unregister() : s.register()) }
+  // Companior > 업데이트 확인…: asks the site for its build and, when it is newer, updates in place and opens again
+  @objc func checkUpdate() {
+    Task { @MainActor in
+      open()
+      let want = await latest(), a = NSAlert()
+      if let want, want > appVersion {
+        a.messageText = "새 버전이 있어요"
+        a.informativeText = "지금 \(appName) → 빌드 \(want). 업데이트하면 Companior가 잠깐 닫혔다가 다시 열려요. 폴더와 설정은 그대로예요."
+        a.addButton(withTitle: "지금 업데이트")
+        a.addButton(withTitle: "나중에")
+        guard await a.beginSheetModal(for: window) == .alertFirstButtonReturn else { return }
+        do { try await update(hidden: false) } catch {
+          let e = NSAlert()
+          e.messageText = "업데이트하지 못했어요"
+          e.informativeText = "인터넷 연결을 확인하고 다시 시도해 주세요. 앱이 응용 프로그램 폴더에 없거나 그 폴더에 쓸 수 없을 때도 이렇게 돼요."
+          _ = await e.beginSheetModal(for: window)
+        }
+      } else {
+        a.messageText = want == nil ? "업데이트를 확인하지 못했어요" : "최신 버전이에요"
+        a.informativeText = want == nil ? "서버에 닿지 못했어요. 인터넷 연결을 확인하고 다시 시도해 주세요." : appName
+        _ = await a.beginSheetModal(for: window)
+      }
+    }
+  }
   func validateMenuItem(_ i: NSMenuItem) -> Bool { // the tick on 'open at login', wherever that item is shown
     if i.action == #selector(login) { i.state = SMAppService.mainApp.status == .enabled ? .on : .off }
     return true
@@ -288,13 +319,15 @@ func check() { // mac/build.sh runs this: Companior --check
     func menu(_ title: String, _ items: [NSMenuItem]) -> NSMenuItem { let m = NSMenu(title: title); items.forEach(m.addItem); let i = NSMenuItem(); i.submenu = m; return i }
     let main = NSMenu() // without an Edit menu, ⌘C and ⌘V do nothing in a web view
     let auto = { item("로그인할 때 자동으로 열기", #selector(self.login), mine: true) }
-    main.addItem(menu("Companior", [auto(), .separator(), item("Companior 가리기", #selector(NSApplication.hide(_:)), "h"), .separator(), item("Companior 종료", #selector(NSApplication.terminate(_:)), "q")]))
+    let check = { item("업데이트 확인…", #selector(self.checkUpdate), mine: true) }
+    let about = { NSMenuItem(title: appName, action: nil, keyEquivalent: "") } // no action: shown greyed, just to read
+    main.addItem(menu("Companior", [about(), check(), .separator(), auto(), .separator(), item("Companior 가리기", #selector(NSApplication.hide(_:)), "h"), .separator(), item("Companior 종료", #selector(NSApplication.terminate(_:)), "q")]))
     main.addItem(menu("편집", [item("실행 취소", Selector(("undo:")), "z"), item("실행 복귀", Selector(("redo:")), "z", shift: true), .separator(),
       item("오려두기", #selector(NSText.cut(_:)), "x"), item("복사하기", #selector(NSText.copy(_:)), "c"), item("붙여넣기", #selector(NSText.paste(_:)), "v"), item("전체 선택", #selector(NSText.selectAll(_:)), "a")]))
     main.addItem(menu("윈도우", [item("새로 고침", #selector(reload), "r", mine: true), item("닫기", #selector(NSWindow.performClose(_:)), "w"), item("최소화", #selector(NSWindow.performMiniaturize(_:)), "m")]))
     NSApp.mainMenu = main
 
-    status.menu = menu("", [item("Companior 열기", #selector(open), mine: true), auto(), .separator(), item("Companior 종료", #selector(NSApplication.terminate(_:)))]).submenu
+    status.menu = menu("", [item("Companior 열기", #selector(open), mine: true), auto(), .separator(), about(), check(), .separator(), item("Companior 종료", #selector(NSApplication.terminate(_:)))]).submenu
     let mark = Bundle.main.url(forResource: "mark", withExtension: "svg").flatMap { NSImage(contentsOf: $0) }
     mark?.isTemplate = true
     mark?.size = NSSize(width: 18, height: 18)
