@@ -3,6 +3,6 @@
   "configurations": [
     { "name": "dev", "runtimeExecutable": "node_modules/.bin/astro", "runtimeArgs": ["dev", "--host"], "port": 4321 },
     { "name": "worker", "runtimeExecutable": "npx", "runtimeArgs": ["-y", "wrangler@4", "dev", "--port", "8787", "--var", "BOARD_KEY:vanguard-local"], "port": 8787 },
-    { "name": "companior", "runtimeExecutable": "npx", "runtimeArgs": ["-y", "wrangler@4", "dev", "--port", "8788", "--host", "companior.gdotgear.services", "--var", "BOARD_KEY:vanguard-local"], "port": 8788 }
+    { "name": "companior", "runtimeExecutable": "npx", "runtimeArgs": ["-y", "wrangler@4", "dev", "--port", "8788", "--host", "companior.gdotgear.services", "--var", "BOARD_KEY:vanguard-local", "--var", "WS_ADMIN_KEY:make-local"], "port": 8788 }
   ]
 }

@@ -11,25 +11,34 @@
 //   POST /api/files            Companior: { hashes } -> { missing }: which fingerprints the file store doesn't hold yet.
 //   GET|PUT /api/files/:hash   One file's contents in R2, stored under its fingerprint (the first 32 hex of its SHA-256).
 //                              Sent when a member publishes a baseline, fetched when a member receives the team's files.
-//   GET  /api/live             Companior: WebSocket into the team room (worker/room.js): chat, who's online,
-//                              each member's compare result. The team key goes in the first message.
+//   GET  /api/live?ws=<id>     Companior: WebSocket into a workspace's room (worker/room.js): chat, who's online,
+//                              each member's compare result. The key goes in the first message.
+//   GET  /api/workspaces       Companior: the workspaces (id, name) anyone can pick when connecting. Vanguard ('') isn't listed.
+//   POST /api/workspaces       { name, password, admin }: a new workspace. admin = the WS_ADMIN_KEY secret.
 //
-// Every other /api call needs the team key (wrangler secret put BOARD_KEY) in x-board-key; unset = API off.
+// Every other /api call needs a workspace key in x-board-key: Vanguard's is the BOARD_KEY secret (unset = API off),
+// another workspace's is '<id>:<password>' (worker/room.js workspaceOf). Its folders live under KV w:<id>:…
+// and its chat in its own room; the file store (R2) is shared, by fingerprint. Untitledboard is Vanguard's only.
 // ponytail: KV values are read-modify-written per request, so two saves in the same instant can drop one, and KV
 // takes up to ~60s to reach other regions. Move to a Durable Object if the team outgrows that.
 
-import { Room, sameKey, str } from './room.js';
+import { Room, sameKey, str, WS, pwHash, workspaceOf } from './room.js';
 export { Room };
 
 const json = (body, status = 200) => Response.json(body, { status, headers: { 'cache-control': 'no-store' } });
-const room = (env) => env.ROOM.get(env.ROOM.idFromName('vanguard'));
-// tell every open Companior that the folder list or a baseline changed (gone = a folder that was removed)
-const notify = (env, body = {}) => room(env).fetch('https://room/notify', { method: 'POST', body: JSON.stringify(body) }).catch(() => {});
+const room = (env, ws) => env.ROOM.get(env.ROOM.idFromName(ws ? 'w:' + ws : 'vanguard'));
+const kv = (ws, k) => (ws ? `w:${ws}:${k}` : k); // a workspace's KV keys; Vanguard's keep their old names
+// tell every open Companior in the workspace that the folder list or a baseline changed (gone = a folder that was removed)
+const notify = (env, ws, body = {}) => room(env, ws).fetch('https://room/notify', { method: 'POST', body: JSON.stringify(body) }).catch(() => {});
 
 export default {
   async fetch(req, env, ctx) {
     const url = new URL(req.url);
-    if (url.pathname === '/api/live') return room(env).fetch(req);
+    if (url.pathname === '/api/live') {
+      const ws = url.searchParams.get('ws') || '';
+      return ws && !WS.test(ws) ? json({ error: 'not found' }, 404) : room(env, ws).fetch(req);
+    }
+    if (url.pathname === '/api/workspaces') return workspaces(req, env);
     if (url.pathname.startsWith('/api/')) return api(req, env, url, ctx);
     if (url.hostname.startsWith('companior.')) return companior(req, env, url);
     return env.ASSETS.fetch(req);
@@ -55,10 +64,32 @@ async function api(req, env, url, ctx) {
   const folder = url.pathname.match(/^\/api\/folders(?:\/([a-z0-9]{6,16}))?$/);
   const file = url.pathname.match(/^\/api\/files(?:\/([0-9a-f]{32}))?$/);
   if (url.pathname !== '/api/board' && !folder && !file) return json({ error: 'not found' }, 404);
-  if (!env.BOARD_KEY) return json({ error: 'api is off' }, 503);
-  if (!(await sameKey(req.headers.get('x-board-key') || '', env.BOARD_KEY))) return json({ error: 'bad key' }, 401);
+  const ws = await workspaceOf(env, str(req.headers.get('x-board-key'), 300));
+  if (ws === null || (ws && !folder && !file)) return env.BOARD_KEY ? json({ error: 'bad key' }, 401) : json({ error: 'api is off' }, 503);
   if (Number(req.headers.get('content-length')) > (file && file[1] ? FILE_MAX : 8_000_000)) return json({ error: 'too large' }, 413);
-  return file ? files(req, env, file[1]) : folder ? folders(req, env, folder[1], ctx) : board(req, env);
+  return file ? files(req, env, file[1]) : folder ? folders(req, env, folder[1], ctx, ws) : board(req, env);
+}
+
+// ---- workspaces ----
+// KV: `workspaces` = the list ([{ id, name, at }]), `ws:<id>` = { name, salt, hash, at }.
+// ponytail: no rate limit on the admin password; it is long, and Cloudflare's WAF can rate-limit POSTs here if needed.
+async function workspaces(req, env) {
+  const list = async () => (await env.BOARD.get('workspaces', 'json')) || [];
+  if (req.method === 'GET') return json({ workspaces: await list() });
+  if (req.method !== 'POST') return json({ error: 'method not allowed' }, 405);
+  const body = await req.json().catch(() => null);
+  const name = body && str(body.name, 60).trim(), password = body && str(body.password, 200);
+  if (!env.WS_ADMIN_KEY || !(await sameKey(str(body && body.admin, 200), env.WS_ADMIN_KEY))) return json({ error: 'bad admin password' }, 403);
+  if (!name || password.length < 4) return json({ error: 'bad body' }, 400);
+  const all = await list();
+  if (all.length >= 50) return json({ error: 'too many workspaces' }, 413);
+  if (name.toLowerCase() === 'vanguard' || all.some((w) => w.name.toLowerCase() === name.toLowerCase())) return json({ error: 'name taken' }, 409);
+  const rand = (n) => [...crypto.getRandomValues(new Uint8Array(n))];
+  const id = rand(8).map((b) => 'abcdefghijklmnopqrstuvwxyz0123456789'[b % 36]).join('');
+  const salt = rand(16).map((b) => b.toString(16).padStart(2, '0')).join(''), at = Date.now();
+  await env.BOARD.put('ws:' + id, JSON.stringify({ name, salt, hash: await pwHash(password, salt), at }));
+  await env.BOARD.put('workspaces', JSON.stringify([...all, { id, name, at }]));
+  return json({ id, name });
 }
 
 // ---- Untitledboard ----
@@ -121,12 +152,12 @@ function cleanFiles(raw) {
   return { files, count: paths.length, bytes };
 }
 
-async function folders(req, env, id, ctx) {
-  const list = async () => (await env.BOARD.get('folders', 'json')) || [];
+async function folders(req, env, id, ctx, ws) {
+  const list = async () => (await env.BOARD.get(kv(ws, 'folders'), 'json')) || [];
   if (!id) return req.method === 'GET' ? json({ folders: await list() }) : json({ error: 'method not allowed' }, 405);
 
   if (req.method === 'GET') {
-    const rec = await env.BOARD.get('folder:' + id, 'json');
+    const rec = await env.BOARD.get(kv(ws, 'folder:' + id), 'json');
     return rec ? json(rec) : json({ error: 'not found' }, 404);
   }
   if (req.method === 'PUT') {
@@ -137,9 +168,9 @@ async function folders(req, env, id, ctx) {
     const all = (await list()).filter((f) => f.id !== id);
     if (all.length >= MAX_FOLDERS) return json({ error: 'too many folders' }, 413);
     const meta = { id, name, by: str(body.by, 60), at: Date.now(), count: c.count, bytes: c.bytes };
-    await env.BOARD.put('folder:' + id, JSON.stringify({ ...meta, files: c.files }));
-    await env.BOARD.put('folders', JSON.stringify([...all, meta]));
-    ctx.waitUntil(notify(env));
+    await env.BOARD.put(kv(ws, 'folder:' + id), JSON.stringify({ ...meta, files: c.files }));
+    await env.BOARD.put(kv(ws, 'folders'), JSON.stringify([...all, meta]));
+    ctx.waitUntil(notify(env, ws));
     return json(meta);
   }
   if (req.method === 'PATCH') { // live sharing: { by, set: { path: [size, mtime, hash] }, del: [path] } onto the current baseline
@@ -148,29 +179,29 @@ async function folders(req, env, id, ctx) {
     const body = await req.json().catch(() => null);
     const set = body && cleanFiles(body.set), del = body && Array.isArray(body.del) && body.del.length <= MAX_FILES ? body.del : null;
     if (!set || !del) return json({ error: 'bad body' }, 400);
-    const rec = await env.BOARD.get('folder:' + id, 'json');
+    const rec = await env.BOARD.get(kv(ws, 'folder:' + id), 'json');
     if (!rec) return json({ error: 'not found' }, 404);
     const merged = { ...rec.files, ...set.files };
     for (const p of del) if (typeof p === 'string') delete merged[p];
     const c = cleanFiles(merged);
     if (!c) return json({ error: 'too many files' }, 413);
     const meta = { id, name: rec.name, by: str(body.by, 60), at: Date.now(), count: c.count, bytes: c.bytes };
-    await env.BOARD.put('folder:' + id, JSON.stringify({ ...meta, files: c.files }));
-    await env.BOARD.put('folders', JSON.stringify([...(await list()).filter((f) => f.id !== id), meta]));
-    ctx.waitUntil(notify(env));
+    await env.BOARD.put(kv(ws, 'folder:' + id), JSON.stringify({ ...meta, files: c.files }));
+    await env.BOARD.put(kv(ws, 'folders'), JSON.stringify([...(await list()).filter((f) => f.id !== id), meta]));
+    ctx.waitUntil(notify(env, ws));
     return json({ ...meta, files: c.files });
   }
   if (req.method === 'DELETE') {
-    await env.BOARD.put('folders', JSON.stringify((await list()).filter((f) => f.id !== id)));
-    await env.BOARD.delete('folder:' + id);
-    ctx.waitUntil(notify(env, { gone: id }));
+    await env.BOARD.put(kv(ws, 'folders'), JSON.stringify((await list()).filter((f) => f.id !== id)));
+    await env.BOARD.delete(kv(ws, 'folder:' + id));
+    ctx.waitUntil(notify(env, ws, { gone: id }));
     return json({ ok: true });
   }
   return json({ error: 'method not allowed' }, 405);
 }
 
 // ---- Companior file store ----
-// R2 holds each file once, under its fingerprint; the room (a Durable Object) keeps the index of what is stored.
+// R2 holds each file once, under its fingerprint, for every workspace; Vanguard's room keeps the index of what is stored.
 // The Worker never checks that the bytes match the fingerprint (hashing 64MB would blow the CPU limit): the app
 // re-hashes what it downloads and refuses anything that doesn't match, so a bad upload can't reach a folder.
 const FILE_MAX = 64 * 2 ** 20; // one file; the app fingerprints only parts of anything bigger, so it can't be stored by hash

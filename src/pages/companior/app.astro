@@ -36,7 +36,7 @@ import CompaniorMark from '../../components/CompaniorMark.astro';
       <aside class="side" id="side" aria-label="컴페어 폴더">
         <a class="ws" href="../">
           <CompaniorMark class="ws-mark" />
-          <span class="ws-name"><b>Companior</b><small>Vanguard · G.gear service</small></span>
+          <span class="ws-name"><b>Companior</b><small id="ws-label">Vanguard · G.gear service</small></span>
         </a>
         <a class="item" id="chat-link" href="#chat"><span class="ti" aria-hidden="true">💬</span><span class="tt">채팅</span><span class="n" id="unread" hidden></span></a>
         <p class="side-h">컴페어 폴더</p>
@@ -82,10 +82,15 @@ import CompaniorMark from '../../components/CompaniorMark.astro';
 
       <dialog class="sheet" id="connect" aria-labelledby="connect-h">
         <form id="connect-form" novalidate>
-          <h2 id="connect-h">팀 워크스페이스에 연결</h2>
-          <p>Vanguard 팀 키를 넣으면 팀이 항상 비교하기로 한 폴더가 보여요. 키는 팀 리더에게 받으세요.</p>
+          <h2 id="connect-h">워크스페이스에 연결</h2>
+          <p>워크스페이스를 고르고 비밀번호를 넣으면 팀이 항상 비교하기로 한 폴더가 보여요. 비밀번호는 팀 리더에게 받으세요.</p>
           <label class="field"><span>이름</span><input name="me" autocomplete="name" placeholder="팀에서 부르는 이름" required /></label>
-          <label class="field"><span>팀 키</span><input name="key" type="password" autocomplete="current-password" required /><small class="err" id="connect-err"></small></label>
+          <label class="field"><span>워크스페이스</span><select name="ws" id="ws-pick"><option value="">Vanguard</option><option value="new">＋ 새 워크스페이스 만들기</option></select></label>
+          <div class="ws-new" id="ws-new" hidden>
+            <label class="field"><span>새 워크스페이스 이름</span><input name="wsname" maxlength="60" placeholder="예: Alpha 팀" /></label>
+            <label class="field"><span>생성 비밀번호</span><input name="admin" type="password" autocomplete="off" /><small>워크스페이스를 만들 때만 필요해요. 관리자에게 받으세요.</small></label>
+          </div>
+          <label class="field"><span id="key-label">비밀번호</span><input name="key" type="password" autocomplete="current-password" required /><small class="err" id="connect-err"></small></label>
           <div class="sheet-act">
             <button type="button" class="ghost" id="connect-cancel">취소</button>
             <button type="submit" class="primary" id="connect-go">연결하기</button>
@@ -155,6 +160,9 @@ import CompaniorMark from '../../components/CompaniorMark.astro';
       const LS = 'companior.v1';
       let S = (() => { try { return JSON.parse(localStorage.getItem(LS)) || {}; } catch { return {}; } })();
       const save = () => localStorage.setItem(LS, JSON.stringify(S));
+      // S.ws = the workspace ('' = Vanguard), S.key = its password; the server takes '<id>:<password>' for the others
+      const cred = () => (S.ws ? S.ws + ':' : '') + (S.key || '');
+      const wsName = () => S.wsName || 'Vanguard';
       if (!S.id) { S.id = uid() + uid(); save(); } // this browser, as the team room knows it
 
       // IndexedDB keeps what localStorage can't: folder handles (h:<id>) and each folder's last fingerprints (c:<id>)
@@ -165,7 +173,7 @@ import CompaniorMark from '../../components/CompaniorMark.astro';
       })();
 
       async function call(path = '', opt = {}) {
-        const r = await fetch('/api/folders' + path, { ...opt, headers: { 'x-board-key': S.key || '', ...(opt.body ? { 'content-type': 'application/json' } : {}) } });
+        const r = await fetch('/api/folders' + path, { ...opt, headers: { 'x-board-key': cred(), ...(opt.body ? { 'content-type': 'application/json' } : {}) } });
         if (!r.ok) throw Object.assign(new Error('api ' + r.status), { status: r.status });
         return r.json();
       }
@@ -248,7 +256,7 @@ import CompaniorMark from '../../components/CompaniorMark.astro';
           pulled = true;
         } catch (e) {
           online = false;
-          if (e.status === 401 || e.status === 503) { S.key = ''; save(); live.ws?.close(); toast('팀 키가 맞지 않아요. 새 키로 다시 연결해 주세요.'); }
+          if (e.status === 401 || e.status === 503) { S.key = ''; save(); live.ws?.close(); toast('비밀번호가 맞지 않아요. 다시 연결해 주세요.'); }
         }
         pulling = false;
         render();
@@ -394,7 +402,7 @@ import CompaniorMark from '../../components/CompaniorMark.astro';
       }
 
       // ---- file contents: sent when a baseline is published, fetched when a member receives the team's files ----
-      const fileFetch = (hash, opt) => fetch('/api/files/' + hash, { ...opt, headers: { 'x-board-key': S.key || '' } });
+      const fileFetch = (hash, opt) => fetch('/api/files/' + hash, { ...opt, headers: { 'x-board-key': cred() } });
       // getDirectoryHandle / getFileHandle refuse '.', '..' and names with a separator, so a path can't leave the folder
       async function dirOf(root, path, create) {
         const parts = path.split('/');
@@ -418,14 +426,14 @@ import CompaniorMark from '../../components/CompaniorMark.astro';
       async function upload(f, local, onProgress) {
         const at = {}; // fingerprint -> one path that has it
         for (const p in local) if (local[p][0] <= BIG) at[local[p][2]] = p;
-        const r = await fetch('/api/files', { method: 'POST', headers: { 'x-board-key': S.key || '', 'content-type': 'application/json' }, body: JSON.stringify({ hashes: Object.keys(at) }) });
+        const r = await fetch('/api/files', { method: 'POST', headers: { 'x-board-key': cred(), 'content-type': 'application/json' }, body: JSON.stringify({ hashes: Object.keys(at) }) });
         if (!r.ok) throw Object.assign(new Error('api ' + r.status), { status: r.status });
         const { missing } = await r.json();
         if (missing.length && !folder(f.handle) && !f.handle.files) throw new Error('reread'); // a snapshot after a reload has no Files left
         const total = missing.length;
         let done = 0, full = false;
         const put = async (h) => { // -> the store's HTTP status
-          if (f.handle.mac) return native('put', { root: f.handle.mac, rel: at[h], hash: h, key: S.key });
+          if (f.handle.mac) return native('put', { root: f.handle.mac, rel: at[h], hash: h, key: cred() });
           const file = await fileAt(f.handle, at[h]).catch(() => null);
           const buf = file && (await file.arrayBuffer().catch(() => null));
           if (!buf || (await digest(buf)) !== h) throw new Error('changed');
@@ -449,7 +457,7 @@ import CompaniorMark from '../../components/CompaniorMark.astro';
       // -> 'gone' (the store doesn't hold it), 'kept' (written, and what it replaced was kept) or 'ok'.
       async function take(f, p, want, stamp) {
         const h = f.handle;
-        if (h.mac) return native('get', { root: h.mac, rel: p, hash: want, key: S.key, stamp });
+        if (h.mac) return native('get', { root: h.mac, rel: p, hash: want, key: cred(), stamp });
         const r = await fileFetch(want);
         if (r.status === 404) return 'gone';
         if (!r.ok) throw new Error('api ' + r.status);
@@ -470,7 +478,7 @@ import CompaniorMark from '../../components/CompaniorMark.astro';
       // if it is already gone. Throws 'changed' (and leaves it) if it is no longer the file that was fingerprinted.
       async function remove(f, p, want, stamp) {
         const h = f.handle;
-        if (h.mac) return native('del', { root: h.mac, rel: p, hash: want, key: S.key, stamp });
+        if (h.mac) return native('del', { root: h.mac, rel: p, hash: want, key: cred(), stamp });
         const file = await fileAt(h, p).catch(() => null);
         if (!file) return 'ok';
         if ((await hash(file)) !== want) throw new Error('changed');
@@ -588,7 +596,19 @@ import CompaniorMark from '../../components/CompaniorMark.astro';
         rescan(id);
       }
       const acts = {
-        connect: () => { $('#connect-form').reset(); $('#connect-form').elements.me.value = S.me || ''; $('#connect-err').textContent = ''; $('#connect').showModal(); },
+        connect: () => {
+          const el = $('#connect-form').elements;
+          $('#connect-form').reset();
+          el.me.value = S.me || '';
+          $('#connect-err').textContent = '';
+          pickWs();
+          $('#connect').showModal();
+          fetch('/api/workspaces').then((r) => r.json()).then(({ workspaces }) => {
+            el.ws.innerHTML = `<option value="">Vanguard</option>${workspaces.map((w) => `<option value="${esc(w.id)}">${esc(w.name)}</option>`).join('')}<option value="new">＋ 새 워크스페이스 만들기</option>`;
+            el.ws.value = workspaces.some((w) => w.id === S.ws) ? S.ws : '';
+            pickWs();
+          }).catch(() => {});
+        },
         retry: pull,
         rescan: () => rescan(S.sel),
         link: () => link(S.sel),
@@ -703,8 +723,8 @@ import CompaniorMark from '../../components/CompaniorMark.astro';
       const live = { ws: null, ready: false, retry: 1000, chans: {}, drawn: -1, drawnCh: '', groups: [], members: {}, status: {}, online: new Set(), unread: {}, sent: {} };
       function connectLive() {
         if (!S.key || live.ws) return;
-        const ws = (live.ws = new WebSocket((location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host + '/api/live'));
-        ws.onopen = () => ws.send(JSON.stringify({ t: 'hello', key: S.key, id: S.id, name: S.me || '', read: S.read || {} }));
+        const ws = (live.ws = new WebSocket((location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host + '/api/live' + (S.ws ? '?ws=' + S.ws : '')));
+        ws.onopen = () => ws.send(JSON.stringify({ t: 'hello', key: cred(), id: S.id, name: S.me || '', read: S.read || {} }));
         ws.onmessage = (e) => { let m; try { m = JSON.parse(e.data); } catch { return; } onLive(m); };
         ws.onclose = (e) => {
           live.ws = null;
@@ -824,7 +844,7 @@ import CompaniorMark from '../../components/CompaniorMark.astro';
           : f ? `‘${f.meta.name}’ 폴더 이야기를 나누는 곳이에요 · 팀원 모두 볼 수 있어요`
           : `지금 ${on.length}명 접속 중 · ${on.map((m) => m.name).join(', ')}`;
         put($('#chat-act'), g ? btn('groupEdit', '멤버 추가', 'ghost') + btn('groupLeave', '나가기', 'ghost danger') : f ? `<button type="button" class="ghost" data-act="open" data-path="${f.meta.id}">폴더 보기</button>` : '');
-        $('#say-text').placeholder = `${g ? g.name : f ? f.meta.name : 'Vanguard 팀'}에 메시지 보내기`;
+        $('#say-text').placeholder = `${g ? g.name : f ? f.meta.name : wsName() + ' 팀'}에 메시지 보내기`;
         $('#say-text').disabled = !live.ready;
         if (live.drawnCh !== ch) { live.drawnCh = ch; live.drawn = -1; }
         if (!c.loaded) {
@@ -918,7 +938,7 @@ import CompaniorMark from '../../components/CompaniorMark.astro';
         return result(f);
       }
       function view() {
-        if (!S.key) return state('🔑', '팀 키로 연결하세요', 'Companior는 Vanguard 팀 전용이에요. 팀 키를 넣으면 팀이 항상 비교하기로 한 폴더가 보여요.', btn('connect', '팀 워크스페이스에 연결'));
+        if (!S.key) return state('🔑', '워크스페이스에 연결하세요', '워크스페이스를 고르고 비밀번호를 넣으면 팀이 항상 비교하기로 한 폴더가 보여요.', btn('connect', '워크스페이스에 연결'));
         if (!pulled) return online === false ? state('📡', '팀 워크스페이스에 닿지 못했어요', '인터넷 연결을 확인해 주세요. 연결되면 자동으로 다시 불러와요.', btn('retry', '다시 시도')) : `<p class="loading">불러오는 중…</p>`;
         const f = F[S.sel];
         if (!f) return state('📁', '항상 비교할 폴더를 정해 보세요', '폴더를 추가하면 지금 내용이 팀 기준이 되고, 파일도 팀 서버에 올라가서 팀원이 받을 수 있어요. 그 뒤로 팀원 각자의 폴더가 이 기준과 같은지 Companior가 계속 비교해요.', btn('add', '폴더 추가'));
@@ -954,8 +974,9 @@ import CompaniorMark from '../../components/CompaniorMark.astro';
         $('#unread').textContent = u > 99 ? '99+' : u;
         const cs = !S.key ? 'off' : online === false ? 'offline' : 'ok';
         $('#conn').dataset.state = cs;
-        $('#conn-text').textContent = { off: '연결되지 않았어요', ok: `${S.me || '팀원'}님, Vanguard에 연결됨`, offline: '서버에 닿지 못했어요' }[cs];
+        $('#conn-text').textContent = { off: '연결되지 않았어요', ok: `${S.me || '팀원'}님, ${wsName()}에 연결됨`, offline: '서버에 닿지 못했어요' }[cs];
         $('#conn-btn').textContent = S.key ? '연결 끊기' : '연결하기';
+        $('#ws-label').textContent = (S.key ? wsName() : 'Vanguard') + ' · G.gear service';
         const u2 = up.fresh ? '새 버전 적용' : up.mac === 'auto' ? 'Mac 앱 업데이트' : up.mac === 'manual' ? 'Mac 앱 새로 받기' : '';
         $('#update').hidden = !u2;
         $('#update').textContent = u2;
@@ -977,6 +998,7 @@ import CompaniorMark from '../../components/CompaniorMark.astro';
         if (c) { filter = c.dataset.filter; render(); }
       });
       addEventListener('hashchange', () => { const h = location.hash.slice(1); if (h === 'chat' || F[h]) select(h); });
+      $('#chat-link').onclick = (e) => { e.preventDefault(); select('chat'); }; // the hash can already be #chat (after reconnecting), so no hashchange
       $('#say').addEventListener('submit', (e) => {
         e.preventDefault();
         const box = $('#say-text'), text = box.value.trim();
@@ -1016,26 +1038,51 @@ import CompaniorMark from '../../components/CompaniorMark.astro';
         pulled = false;
         online = null;
         render();
-        toast('팀 워크스페이스와 연결을 끊었어요');
+        toast(`${wsName()}와 연결을 끊었어요`);
       };
+      const pickWs = () => {
+        const make = cform.elements.ws.value === 'new';
+        $('#ws-new').hidden = !make;
+        $('#key-label').textContent = make ? '새 워크스페이스 비밀번호' : '비밀번호';
+        $('#connect-go').textContent = make ? '만들고 연결하기' : '연결하기';
+      };
+      cform.elements.ws.onchange = pickWs;
+      // a new workspace: { id, name }, or a message for the form
+      async function makeWs(name, password, admin) {
+        if (!name || !admin) return '새 워크스페이스 이름과 생성 비밀번호를 넣어 주세요.';
+        if (password.length < 4) return '비밀번호는 4자 이상으로 정해 주세요.';
+        const r = await fetch('/api/workspaces', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ name, password, admin }) }).catch(() => null);
+        if (r && r.ok) return r.json();
+        return !r ? '서버에 닿지 못했어요. 잠시 뒤 다시 시도해 주세요.' : r.status === 403 ? '생성 비밀번호가 맞지 않아요.' : r.status === 409 ? '같은 이름의 워크스페이스가 이미 있어요.' : '워크스페이스를 만들지 못했어요.';
+      }
       cform.addEventListener('submit', async (ev) => {
         ev.preventDefault();
-        const me = cform.elements.me.value.trim(), key = cform.elements.key.value.trim();
-        if (!me || !key) { $('#connect-err').textContent = '이름과 팀 키를 모두 넣어 주세요.'; return; }
+        const el = cform.elements, me = el.me.value.trim(), key = el.key.value.trim();
+        if (!me || !key) { $('#connect-err').textContent = '이름과 비밀번호를 모두 넣어 주세요.'; return; }
         $('#connect-go').disabled = true;
-        S.key = key;
-        S.me = me;
+        let ws = el.ws.value, name = el.ws.selectedOptions[0].textContent;
+        if (ws === 'new') {
+          const w = await makeWs(el.wsname.value.trim(), key, el.admin.value);
+          if (typeof w === 'string') { $('#connect-err').textContent = w; $('#connect-go').disabled = false; return; }
+          ({ id: ws, name } = w);
+          const o = new Option(name, ws); // connect below can fail; the workspace exists now, so keep it pickable
+          el.ws.add(o, el.ws.options.length - 1);
+          el.ws.value = ws;
+          pickWs();
+        }
+        if (ws !== (S.ws || '')) { S.read = {}; S.ch = 'team'; } // channels and read marks belong to the old workspace's room
+        Object.assign(S, { ws, wsName: ws ? name : '', key, me });
         try {
           await call();
           save();
           connect.close();
-          toast('팀 워크스페이스에 연결했어요');
+          toast(`${wsName()}에 연결했어요`);
           pull();
           connectLive();
         } catch (e) {
           S.key = '';
-          $('#connect-err').textContent = e.status === 401 ? '키가 맞지 않아요. 팀 리더에게 다시 확인해 주세요.'
-            : e.status === 503 ? '팀 워크스페이스가 아직 켜져 있지 않아요. 관리자에게 BOARD_KEY 설정을 부탁해 주세요.'
+          $('#connect-err').textContent = e.status === 401 ? '비밀번호가 맞지 않아요. 팀 리더에게 다시 확인해 주세요.'
+            : e.status === 503 ? '워크스페이스가 아직 켜져 있지 않아요. 관리자에게 BOARD_KEY 설정을 부탁해 주세요.'
             : '서버에 닿지 못했어요. 잠시 뒤 다시 시도해 주세요.';
         }
         $('#connect-go').disabled = false;
@@ -1349,8 +1396,10 @@ import CompaniorMark from '../../components/CompaniorMark.astro';
       .sheet h2 { margin: 0; font-size: 18px; font-weight: 600; letter-spacing: -0.01em; }
       .sheet p { margin: 0; font-size: 14px; color: var(--soft); }
       .field { display: grid; gap: 6px; font-size: 13px; color: var(--soft); }
-      .field input { height: 36px; padding: 0 10px; border: 1px solid var(--line); border-radius: 6px; background: var(--bg); color: var(--ink); outline: 0; }
-      .field input:focus { border-color: var(--blue); box-shadow: 0 0 0 3px color-mix(in srgb, var(--blue) 25%, transparent); }
+      .ws-new { display: grid; gap: 14px; }
+      .ws-new[hidden] { display: none; }
+      .field input, .field select { height: 36px; padding: 0 10px; border: 1px solid var(--line); border-radius: 6px; background: var(--bg); color: var(--ink); outline: 0; }
+      .field input:focus, .field select:focus { border-color: var(--blue); box-shadow: 0 0 0 3px color-mix(in srgb, var(--blue) 25%, transparent); }
       .field ::placeholder { color: var(--faint); }
       .err { font-size: 12px; color: var(--red); }
       .err:empty { display: none; }

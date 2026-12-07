@@ -1,4 +1,4 @@
-// The team's live room: one Durable Object ("vanguard") that every open Companior holds a WebSocket to.
+// A workspace's live room: one Durable Object per workspace ("vanguard", "w:<id>") that every open Companior holds a WebSocket to.
 // It keeps the chat log, the roster, and each member's last compare result per folder (SQLite), and pushes changes
 // to everyone the moment they happen. Sockets hibernate, so an idle room costs nothing.
 //
@@ -32,6 +32,18 @@ export async function sameKey(given, want) {
   const enc = new TextEncoder();
   const [a, b] = await Promise.all([given, want].map((s) => crypto.subtle.digest('SHA-256', enc.encode(s))));
   return crypto.subtle.timingSafeEqual(a, b);
+}
+// Workspaces: '' = Vanguard, whose key is the BOARD_KEY secret; any other is one made in the app (KV ws:<id>), whose
+// members send '<id>:<password>' as the key, so the Mac app and every header carry it unchanged.
+// ponytail: the password is kept as SHA-256(salt + password), not a slow hash, because every API call checks it
+// (Workers CPU limits). KV is private to the Worker; move to PBKDF2 plus a per-session token if that ever isn't enough.
+export const WS = /^[a-z0-9]{8}$/;
+export const pwHash = async (pw, salt) => [...new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(salt + pw)))].map((b) => b.toString(16).padStart(2, '0')).join('');
+export async function workspaceOf(env, key) {
+  const m = /^([a-z0-9]{8}):([\s\S]+)$/.exec(key);
+  const w = m && (await env.BOARD.get('ws:' + m[1], 'json'));
+  if (w && (await sameKey(await pwHash(m[2], w.salt), w.hash))) return m[1];
+  return env.BOARD_KEY && (await sameKey(key, env.BOARD_KEY)) ? '' : null;
 }
 
 const KEEP_MSGS = 5000, HISTORY = 200, MAX_SOCKETS = 200, MEMBER_TTL = 30 * 864e5, ROWS = 40;
@@ -74,7 +86,7 @@ export class Room extends DurableObject {
     if (req.headers.get('upgrade') !== 'websocket') return new Response('expected a websocket', { status: 426 });
     if (this.ctx.getWebSockets().length >= MAX_SOCKETS) return new Response('room is full', { status: 503 });
     const [client, server] = Object.values(new WebSocketPair());
-    this.ctx.acceptWebSocket(server);
+    this.ctx.acceptWebSocket(server, [new URL(req.url).searchParams.get('ws') || '']); // the Worker picked this room by the same ?ws=
     return new Response(null, { status: 101, webSocket: client });
   }
 
@@ -111,7 +123,7 @@ export class Room extends DurableObject {
     const now = Date.now();
 
     if (!me) {
-      if (!m || m.t !== 'hello' || !this.env.BOARD_KEY || !(await sameKey(str(m.key, 200), this.env.BOARD_KEY))) return ws.close(4001, 'bad key');
+      if (!m || m.t !== 'hello' || (await workspaceOf(this.env, str(m.key, 300))) !== this.ctx.getTags(ws)[0]) return ws.close(4001, 'bad key');
       const id = str(m.id, 40), name = str(m.name, 60).trim() || '팀원';
       if (!/^[a-z0-9]{6,40}$/.test(id)) return ws.close(4002, 'bad id');
       ws.serializeAttachment({ id, name });
