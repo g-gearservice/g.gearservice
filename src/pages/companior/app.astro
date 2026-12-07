@@ -143,6 +143,7 @@ import CompaniorMark from '../../components/CompaniorMark.astro';
       const mac = window.webkit?.messageHandlers?.companior;
       const native = (op, a) => mac.postMessage({ op, ...a });
       const folder = (h) => !!(h.entries || h.mac); // a folder that can be read again by itself, not a one-off snapshot
+      const writable = !!(mac || demo || window.showDirectoryPicker); // can put files into a folder (Safari and Firefox only download them)
       const pick = () => (mac ? native('pick') : demo ? navigator.storage.getDirectory() : window.showDirectoryPicker ? window.showDirectoryPicker({ mode: 'read' }) : pickSnap());
       const pickSnap = () => new Promise((res, rej) => {
         const i = $('#dir');
@@ -559,7 +560,7 @@ import CompaniorMark from '../../components/CompaniorMark.astro';
       }
       async function receive(id, paths) {
         const f = F[id], h = f.handle, into = folder(h);
-        if (h.entries && !demo && (await h.requestPermission({ mode: 'readwrite' })) !== 'granted') return toast('폴더에 쓸 수 있게 허용해야 파일을 받을 수 있어요.');
+        if (h.entries && !demo && (await h.requestPermission({ mode: 'readwrite' })) !== 'granted') return void toast('폴더에 쓸 수 있게 허용해야 파일을 받을 수 있어요.');
         f.receiving = true;
         render();
         const stamp = now();
@@ -581,10 +582,12 @@ import CompaniorMark from '../../components/CompaniorMark.astro';
         ].filter(Boolean).join(' '));
         render();
         rescan(id);
+        return true;
       }
+      // -> true once a folder was picked and read
       async function link(id) {
         let h;
-        try { h = await pick(); } catch { return; } // picker cancelled
+        try { h = await pick(); } catch { return false; } // picker cancelled
         const f = F[id];
         f.obs?.disconnect();
         Object.assign(f, { obs: null, handle: h, perm: 'granted', local: null, cache: {}, res: null, err: '', progress: 0 });
@@ -593,7 +596,8 @@ import CompaniorMark from '../../components/CompaniorMark.astro';
         if (S.sync?.[id]) share(id, folder(h)); // another folder: sharing starts over from what the two have in common
         watch(id);
         render();
-        rescan(id);
+        await rescan(id);
+        return true;
       }
       const acts = {
         connect: () => {
@@ -612,6 +616,20 @@ import CompaniorMark from '../../components/CompaniorMark.astro';
         retry: pull,
         rescan: () => rescan(S.sel),
         link: () => link(S.sel),
+        // a team folder this computer doesn't have yet: pick where it goes, take every team file, then keep it in sync
+        async getFolder() {
+          const id = S.sel, f = F[id];
+          if (!(await ask(`‘${f.meta.name}’ 폴더를 받을까요?`, `팀 파일 ${f.meta.count.toLocaleString()}개(${size(f.meta.bytes)})를 넣을 폴더를 골라 주세요. 새로 만든 빈 폴더를 추천해요. 받은 뒤에는 실시간 공유를 켜서, 팀원이 바꾼 파일이 바로 들어오고 내가 바꾼 파일도 바로 팀에 반영돼요.`, '받을 폴더 고르기'))) return;
+          if (!(await link(id)) || !F[id]) return;
+          if (!f.local || !f.team) return; // the view says why (unreadable, too many files)
+          const extra = f.res.rows.filter((r) => r.st === 'local').length;
+          if (extra && !(await ask('고른 폴더에 팀에 없는 파일이 있어요', `팀 기준에 없는 파일 ${extra.toLocaleString()}개가 있어요. 그대로 받으면 실시간 공유로 이 파일들도 팀 기준에 올라가요. 빈 폴더에 받으려면 취소하고 ‘다른 폴더로 연결’을 눌러 주세요.`, '그래도 받기'))) return;
+          const rows = receivable(f);
+          if (rows.length && !(await receive(id, rows.map((r) => r.p)))) return;
+          share(id, true);
+          sync(id); // or, while the rescan receive() started is still reading, that rescan's own sync() takes over
+          toast(`‘${f.meta.name}’ 폴더를 받았어요. 이제 실시간으로 공유해요.`);
+        },
         async add() {
           if (!S.key) return acts.connect();
           let h;
@@ -929,7 +947,9 @@ import CompaniorMark from '../../components/CompaniorMark.astro';
         const name = esc(f.meta.name);
         if (f.publishing) return `<p class="loading" id="progress">팀 기준으로 올리는 중…</p>`;
         if (f.receiving) return `<p class="loading" id="progress">${f.receiving === true ? '파일 받는 중…' : f.receiving}</p>`;
-        if (!f.handle) return callout('이 컴퓨터의 폴더를 연결하세요', `연결하면 ‘${name}’ 팀 기준과 다른 파일을 바로 보여 주고, 팀 파일을 받을 수 있어요. 비교만 하는 동안에는 파일 내용이 컴퓨터를 떠나지 않아요.`, btn('link', '폴더 연결'));
+        if (!f.handle) return f.meta.at && writable
+          ? callout('이 폴더를 받으세요', `‘${name}’의 팀 파일을 이 컴퓨터에 받고 실시간으로 계속 맞춰요. 이미 이 컴퓨터에 같은 폴더가 있으면 ‘이미 있는 폴더 연결’로 비교부터 해 보세요.`, btn('getFolder', '폴더 받기') + btn('link', '이미 있는 폴더 연결', 'ghost'))
+          : callout('이 컴퓨터의 폴더를 연결하세요', `연결하면 ‘${name}’ 팀 기준과 다른 파일을 바로 보여 주고, 팀 파일을 받을 수 있어요. 비교만 하는 동안에는 파일 내용이 컴퓨터를 떠나지 않아요.${f.meta.at ? ' 폴더째 받아서 실시간으로 맞추는 건 Chrome, Edge, Arc나 Mac 앱에서 할 수 있어요.' : ''}`, btn('link', '폴더 연결'));
         if (f.perm !== 'granted') return callout('폴더를 다시 읽을 수 있게 허용해 주세요', '브라우저를 다시 열면 한 번 더 허용이 필요해요. ‘방문할 때마다 허용’을 고르면 다음부터 묻지 않아요.', btn('grant', '폴더 읽기 허용'));
         if (f.err === 'many') return callout('파일이 2만 개를 넘어요', '한 폴더에서 비교할 수 있는 파일은 2만 개까지예요. 더 작은 하위 폴더를 연결해 주세요.', btn('link', '다른 폴더로 연결'));
         if (f.err) return callout('폴더를 읽지 못했어요', '폴더를 옮기거나 지웠다면 다시 연결해 주세요.', btn('link', '폴더 다시 연결'));
