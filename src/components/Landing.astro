@@ -22,4 +22,44 @@ import Footer from './Footer.astro';
     <Contact />
   </main>
   <Footer />
+  <div class="blur top" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i></div>
+  <div class="blur bot" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i></div>
 </div>
+<style>
+  /* Edge blur, ported from gdotgear.services/past/white (the navbar's state; the short one while scrolling down): six backdrop blurs, each stronger
+     one masked off sooner, so the blur ramps up toward the screen edge; the top one adds a light tint of the ground. */
+  .blur { position: fixed; inset: 0 0 auto; height: 120px; z-index: 19; display: grid; pointer-events: none; }
+  .blur i, .blur::after { grid-area: 1 / 1; }
+  .blur::after { content: ''; }
+  .top i { mask: linear-gradient(#000 var(--m0), transparent var(--m1)); -webkit-mask: linear-gradient(#000 var(--m0), transparent var(--m1)); }
+  .top i:nth-child(1) { backdrop-filter: blur(0.55px); -webkit-backdrop-filter: blur(0.55px); --m0: 102px; --m1: 120px; }
+  .top i:nth-child(2) { backdrop-filter: blur(2.2px); -webkit-backdrop-filter: blur(2.2px); --m0: 84px; --m1: 114px; }
+  .top i:nth-child(3) { backdrop-filter: blur(4.4px); -webkit-backdrop-filter: blur(4.4px); --m0: 66px; --m1: 102px; }
+  .top i:nth-child(4) { backdrop-filter: blur(8.8px); -webkit-backdrop-filter: blur(8.8px); --m0: 48px; --m1: 84px; }
+  .top i:nth-child(5) { backdrop-filter: blur(13.2px); -webkit-backdrop-filter: blur(13.2px); --m0: 30px; --m1: 66px; }
+  .top i:nth-child(6) { backdrop-filter: blur(17.6px); -webkit-backdrop-filter: blur(17.6px); --m0: 12px; --m1: 48px; }
+  .top::after { background: linear-gradient(color-mix(in srgb, var(--bg) 34%, transparent) 60%, transparent); transition: opacity var(--nav-dur, 0.35s) var(--ease-out); }
+  .top i { transition: --m0 var(--nav-dur, 0.35s) var(--ease-out), --m1 var(--nav-dur, 0.35s) var(--ease-out), backdrop-filter var(--nav-dur, 0.35s) var(--ease-out); }
+  /* scrolling down (html.nav-up, Header.astro): the short version, 62px, no tint */
+  :global(.nav-up) .top i:nth-child(1) { backdrop-filter: blur(1px); -webkit-backdrop-filter: blur(1px); --m0: 41.6px; --m1: 62.4px; }
+  :global(.nav-up) .top i:nth-child(2) { backdrop-filter: blur(2px); -webkit-backdrop-filter: blur(2px); --m0: 31.2px; --m1: 52px; }
+  :global(.nav-up) .top i:nth-child(3) { backdrop-filter: blur(4px); -webkit-backdrop-filter: blur(4px); --m0: 20.8px; --m1: 41.6px; }
+  :global(.nav-up) .top i:nth-child(4) { backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); --m0: 10.4px; --m1: 31.2px; }
+  :global(.nav-up) .top i:nth-child(5) { backdrop-filter: blur(16px); -webkit-backdrop-filter: blur(16px); --m0: 0px; --m1: 20.8px; }
+  :global(.nav-up) .top i:nth-child(6) { backdrop-filter: blur(32px); -webkit-backdrop-filter: blur(32px); --m0: 0px; --m1: 10.4px; }
+  :global(.nav-up) .top::after { opacity: 0; }
+  @property --m0 { syntax: '<length-percentage>'; inherits: false; initial-value: 0px; }
+  @property --m1 { syntax: '<length-percentage>'; inherits: false; initial-value: 0px; }
+  @media (prefers-reduced-motion: reduce) { .top i, .top::after { transition: none; } }
+  .bot { --dir: to top; height: 104px; top: auto; bottom: 0; }
+  .bot i { mask: linear-gradient(var(--dir), #000 var(--m0), transparent var(--m1)); -webkit-mask: linear-gradient(var(--dir), #000 var(--m0), transparent var(--m1)); }
+  .bot i:nth-child(1) { backdrop-filter: blur(1px); -webkit-backdrop-filter: blur(1px); --m0: 40%; --m1: 60%; }
+  .bot i:nth-child(2) { backdrop-filter: blur(2px); -webkit-backdrop-filter: blur(2px); --m0: 30%; --m1: 50%; }
+  .bot i:nth-child(3) { backdrop-filter: blur(4px); -webkit-backdrop-filter: blur(4px); --m0: 20%; --m1: 40%; }
+  .bot i:nth-child(4) { backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); --m0: 10%; --m1: 30%; }
+  .bot i:nth-child(5) { backdrop-filter: blur(16px); -webkit-backdrop-filter: blur(16px); --m0: 0%; --m1: 20%; }
+  .bot i:nth-child(6) { backdrop-filter: blur(32px); -webkit-backdrop-filter: blur(32px); --m0: 0%; --m1: 10%; }
+  @media (pointer: coarse) and (display-mode: browser) { .blur { display: none; } }
+  /* no see-through: a solid ground under the bar instead of the blur */
+  @media (prefers-reduced-transparency: reduce) { .blur i, .bot { display: none; } .top { height: var(--nav-h); } .top::after { background: var(--bg); opacity: 1 !important; } }
+</style>
