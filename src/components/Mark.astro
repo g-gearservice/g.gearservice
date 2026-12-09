@@ -3,6 +3,7 @@
 //   lit    which part is drawn in `litColor` (its own paths, or the lens mask) - 'all' = whole mark, 'none' = nothing
 //   base   optional colour of a full-mark layer beneath (the dimmed mark)
 //   wire   draw the whole mark as a line drawing (outline only, global.css [data-mark-wire]) under the lit part
+//   (slot) extra artwork drawn first, e.g. the wordmark over the arcs in the lockup viewBox "103 227 875 589"
 //   split  also emit T/C/B overlay groups (opacity attribute 0, so CSS can override it) so motion can light an individual part
 // DOM hooks for motion: [data-mark] > [data-mark-base], [data-mark-lit][data-part], [data-mark-part=T|C|B]
 import type { MarkPart } from '../data/marks';
@@ -39,6 +40,7 @@ const mask = (p: MarkPart | 'all') => (p === 'C' ? 'url(#mark-mask-C)' : undefin
 const a11y = label ? { role: 'img', 'aria-label': label } : { 'aria-hidden': 'true' };
 ---
 <svg viewBox={viewBox} class={className} style={style} data-mark data-lit={lit} data-reveal={reveal} data-from={reveal === 'part' ? from : undefined} {...a11y}>
+  <slot />
   {base && <g class="mk" data-mark-base style={`stroke:${base}`}><use href="#mark-paths" /></g>}
   {wire && <g class="mk" data-mark-wire style="stroke:var(--mark)"><use href="#mark-paths" /></g>}
   {wire && <g class="mk" data-mark-hole><use href="#mark-paths" /></g>}

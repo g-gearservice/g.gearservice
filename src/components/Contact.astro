@@ -31,7 +31,7 @@ import { contact, hero } from '../data/content';
   }
   .cta:active { transform: scale(0.985); }
   dl { display: contents; } /* its two facts sit on the page's own columns */
-  dl > div { grid-column: 6; display: grid; gap: 6px; }
+  dl > div { grid-column: 5 / span 2; display: grid; gap: 6px; }
   dl > div:last-child { grid-column: 7 / -1; }
   dd a { display: inline-flex; align-items: center; gap: 6px; min-height: 44px; margin-block: -12px; }
   dd { font-variant-numeric: tabular-nums; }

@@ -1,108 +1,48 @@
 ---
-// 03, Made: everything the team has made, shown as the thing itself. The game is live and playable in place
-// (Embed.astro); the two team tools run live as miniatures that open the real one; what is still being built is a
-// plain list with its state.
+// 03, Made: the two products that are out. regiontype.com is playable in place (Embed.astro); andeville.app is a
+// link, since its site refuses to be framed.
 import Embed from './Embed.astro';
 import { made } from '../data/content';
-const { feature, tools, rows } = made;
-const shown = 1 + tools.length;
 ---
 <section id="made" class="lined">
   <div class="g head">
     <p class="label"><b>03</b>{made.label}</p>
-    <h2 class="display">{shown + rows.length} things made so far.</h2>
-    <p class="lede muted">{shown} are live or in daily use. {rows.length} are still being built or tested.</p>
+    <h2 class="display">Two things out in the world.</h2>
   </div>
 
-  <article class="work work--feature">
-    <header class="g">
-      <h3 class="mid">{feature.name}</h3>
-      <p class="muted desc">{feature.desc}</p>
-      <p class="label state">{feature.kind} · {feature.status}</p>
-      <a class="open" href={feature.href} rel="noopener"><span class="u">Open {feature.name}</span> <span aria-hidden="true">↗</span></a>
-    </header>
-    <Embed name={feature.name} href={feature.href} />
-  </article>
-
-  <div class="pair">
-    {tools.map((t) => (
-      <article class="work">
-        <header>
-          <h3 class="mid">{t.name}</h3>
-          <p class="label state">{t.kind} · {t.status}</p>
-          <p class="muted desc">{t.desc}</p>
-        </header>
-        <div class="mini">
-          <iframe title={`${t.name}, live`} src={t.src} loading="lazy" tabindex="-1" inert></iframe>
-          <a class="cover" href={t.href} rel="noopener"><span>Open {t.name} <span aria-hidden="true">↗</span></span></a>
-        </div>
-      </article>
-    ))}
-  </div>
-
-  <ul class="rows">
-    {rows.map((r) => (
-      <li class="g">
-        <h3 class="mid">{r.name}</h3>
-        <p class="muted kind">{r.kind}</p>
-        <p class="label state"><i aria-hidden="true"></i>{r.status}</p>
-      </li>
-    ))}
-  </ul>
+  {made.items.map((it) => (
+    <article class="work">
+      <header class="g">
+        <h3 class="mid">{it.name}</h3>
+        <p class="muted desc">{it.desc}</p>
+        <p class="label state">{it.kind} · {it.status}</p>
+        <a class="open" href={it.href} rel="noopener"><span class="u">Open {it.name}</span> <span aria-hidden="true">↗</span></a>
+      </header>
+      {it.embed && <Embed name={it.name} href={it.href} />}
+    </article>
+  ))}
 </section>
 <style>
-  h2 { grid-column: 3 / -1; }
-  .lede { grid-column: 5 / -1; max-width: 40ch; }
+  h2 { grid-column: 1 / span 6; }
 
   .work { margin-top: var(--sec); }
+  .work + .work { margin-top: 0; }
   .work header { padding-block: 16px 20px; border-top: 1px solid var(--line); align-items: baseline; row-gap: 8px; }
-  .work--feature h3 { grid-column: 1 / span 3; }
-  .work--feature .desc { grid-column: 4 / span 2; max-width: 38ch; }
-  .work--feature .state { grid-column: 6 / span 2; }
+  .work:last-child header { border-bottom: 1px solid var(--line); }
+  h3 { grid-column: 1 / span 4; }
+  .desc { grid-column: 5 / span 2; max-width: 38ch; padding-inline-end: 24px; }
+  .state { grid-column: 7; }
   .open { grid-column: 8; justify-self: end; min-height: 44px; display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
   .open span:last-child { transition: transform 200ms var(--ease-out); }
   @media (hover: hover) and (pointer: fine) { .open:hover span:last-child { transform: translate(2px, -2px); } }
-
-  /* the two tools side by side, each on its four columns */
-  .pair { display: grid; grid-template-columns: 1fr 1fr; }
-  .pair header { display: grid; grid-template-columns: 1fr auto; column-gap: 16px; }
-  .pair .desc { grid-column: 1 / -1; max-width: 46ch; min-height: 3em; }
-  .pair header { padding-inline-end: 16px; }
-  .pair .work + .work .mini { border-left: 0; } /* the two frames share the middle line */
-
-  /* a live miniature: the real page laid out 1280 wide and scaled to the frame (tan(atan2()) divides two lengths) */
-  .mini { position: relative; container-type: inline-size; aspect-ratio: 16 / 10; overflow: hidden; border: 1px solid var(--line); background: var(--line); }
-  .mini iframe { display: block; width: 1280px; height: 800px; border: 0; transform-origin: 0 0; transform: scale(tan(atan2(100cqw, 1280px))); pointer-events: none; }
-  .cover { position: absolute; inset: 0; display: flex; align-items: flex-end; justify-content: flex-end; padding: 12px; }
-  .cover > span { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; padding: 0 16px; border: 1px solid var(--fg); background: var(--bg); color: var(--fg); font-size: var(--fs-label); transition: background-color 150ms ease, color 150ms ease, transform 160ms var(--ease-out); }
-  .cover:active > span { transform: scale(0.97); }
-  .cover::before { content: ''; position: absolute; inset: 0; background: var(--bg); opacity: 0; transition: opacity 250ms ease; }
-  .cover > span { position: relative; }
-  @media (hover: hover) and (pointer: fine) {
-    .cover:hover > span { background: var(--fg); color: var(--bg); }
-    .cover:hover::before { opacity: 0.12; }
-  }
-
-  .rows { margin-top: var(--sec); }
-  .rows li { align-items: baseline; padding-block: 20px; border-top: 1px solid var(--line); }
-  .rows li:last-child { border-bottom: 1px solid var(--line); }
-  .rows h3 { grid-column: 1 / span 4; }
-  .kind { grid-column: 5 / span 2; }
-  .rows .state { grid-column: 7 / span 2; display: flex; align-items: center; gap: 8px; color: var(--fg); }
-  .rows i { width: 7px; height: 7px; border-radius: 50%; border: 1px solid currentColor; }
+  /* the embed sits between the two rows; the next row's top line closes it */
+  .work :global(.embed) { margin-bottom: var(--sec); }
 
   @media (max-width: 760px) {
-    h2, .lede { grid-column: 1 / -1; }
-    .work--feature h3, .work--feature .desc { grid-column: 1 / -1; }
-    .work--feature .state { grid-column: 1 / span 2; }
+    h2 { grid-column: 1 / -1; }
+    h3, .desc { grid-column: 1 / -1; }
+    .state { grid-column: 1 / span 2; }
     .open { grid-column: 3 / -1; }
-    .pair { grid-template-columns: 1fr; }
-    .pair header { padding-inline-end: 0; }
-    .pair .work + .work .mini { border-left: 1px solid var(--line); }
-    .pair .desc { min-height: 0; }
-    .rows h3 { grid-column: 1 / -1; }
-    .kind { grid-column: 1 / span 2; }
-    .rows .state { grid-column: 3 / -1; justify-content: flex-end; }
   }
-  @media (prefers-reduced-motion: reduce) { .open span:last-child, .cover > span, .cover::before { transition: none; } }
+  @media (prefers-reduced-motion: reduce) { .open span:last-child { transition: none; } }
 </style>

@@ -9,6 +9,9 @@ const {
   title = 'g.gearservice · product team in Seoul',
   description = 'g.gearservice is a product team in Seoul. We make small software and keep it running: where we are heading, what we think looks right, what we have made and what we want to do next.',
 } = Astro.props;
+// favicon: the navbar's two-arc glyph, in this colorway's ink on its ground
+const c = colorways[colorway];
+const icon = `data:image/svg+xml,${encodeURIComponent(`<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 22 22'><rect width='22' height='22' fill='${c.bg}'/><g fill='none' stroke='${c.fg}' stroke-width='2.4'><path d='M3 2A10 10 0 0 1 3 20'/><path d='M19 2A10 10 0 0 0 19 20'/></g></svg>`)}`;
 ---
 <!doctype html>
 <html lang="en" data-colorway={colorway} style={cssVars(colorway)}>
@@ -17,6 +20,7 @@ const {
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>{title}</title>
     <meta name="description" content={description} />
+    <link rel="icon" href={icon} type="image/svg+xml" />
     <meta name="theme-color" content={colorways[colorway].bg} />
     <meta property="og:type" content="website" />
     <meta property="og:title" content={title} />
