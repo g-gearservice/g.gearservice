@@ -1,13 +1,12 @@
 ---
-// One line that sticks under the wordmark: the mark (back to top), the five sections each on its own column line, and
-// the time in Seoul. It is a translucent layer over the page, and takes the colours of whichever section is under it.
-import Mark from './Mark.astro';
+// One line that sticks to the top: the two-arc glyph (back to top) on the left half, the five sections from the middle
+// line (where every section's second column starts), and the time in Seoul at the right edge. It is a translucent layer over the page, and takes the colours of whichever section is under it.
 import { nav } from '../data/content';
 ---
 <header class="bar lined" data-bar>
   <nav class="g" aria-label="Sections">
-    <a class="home" href="#top" aria-label="g.gearservice, back to top"><Mark lit="all" /></a>
-    {nav.map((n) => <a class="tab" href={n.href} style={`--c:${n.col}`} data-tab><span class="u">{n.label}</span></a>)}
+    <a class="home" href="#top" aria-label="g.gearservice, back to top"><svg class="glyph" width="26" height="26" viewBox="0 0 22 22" aria-hidden="true"><path d="M3 2A10 10 0 0 1 3 20" /><path d="M19 2A10 10 0 0 0 19 20" /></svg></a>
+    <div class="tabs">{nav.map((n) => <a class="tab" href={n.href} data-tab><span class="u">{n.label}</span></a>)}</div>
     <p class="clock label" aria-label="Time in Seoul">Seoul <span data-clock>--:--</span></p>
   </nav>
 </header>
@@ -33,18 +32,20 @@ import { nav } from '../data/content';
   .bar { position: sticky; top: 0; z-index: 20; height: var(--nav-h); background-color: color-mix(in srgb, var(--bg) 76%, transparent); backdrop-filter: blur(14px) saturate(1.4); -webkit-backdrop-filter: blur(14px) saturate(1.4); transition: background-color 250ms ease, color 250ms ease; }
   nav { height: 100%; align-items: center; font-size: var(--fs-label); }
   nav > * { grid-row: 1; }
-  .home { grid-column: 1; display: flex; align-items: center; height: 100%; }
-  .home :global(svg) { width: 34px; height: auto; overflow: visible; transition: transform 160ms var(--ease-out); }
-  .home:active :global(svg) { transform: scale(0.94); }
-  .tab { grid-column: var(--c); display: flex; align-items: center; height: 100%; color: var(--soft); transition: color 150ms ease; }
+  .home { grid-column: 1; display: flex; align-items: center; height: 100%; color: var(--fg); }
+  .glyph { flex: none; fill: none; stroke: currentColor; stroke-width: 2.4; transition: transform 160ms var(--ease-out); }
+  .home:active .glyph { transform: scale(0.92); }
+  .tabs { grid-column: 5 / span 3; display: flex; gap: 28px; height: 100%; }
+  .tab { display: flex; align-items: center; height: 100%; color: var(--soft); transition: color 150ms ease; }
   .tab[aria-current] { color: var(--fg); }
   .tab[aria-current] .u { background-size: 100% 1px; }
   @media (hover: hover) and (pointer: fine) { .tab:hover { color: var(--fg); } }
-  .clock { grid-column: 7; font-variant-numeric: tabular-nums; }
+  .clock { grid-column: 8; justify-self: end; font-variant-numeric: tabular-nums; }
 
   @media (max-width: 760px) {
     nav { display: flex; justify-content: space-between; gap: 4px; }
-    .home :global(svg) { width: 28px; }
+    .tabs { gap: 20px; }
+    .tab:not([href='#made'], [href='#next'], [href='#contact']) { display: none; }
     .clock { display: none; }
   }
   @media (prefers-reduced-transparency: reduce) { .bar { background-color: var(--bg); backdrop-filter: none; -webkit-backdrop-filter: none; } }

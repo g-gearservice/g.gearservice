@@ -1,8 +1,7 @@
 ---
 // 02, Taste, on the ink: the four habits as one sentence set large (each word lights up as it crosses the screen),
-// then one row per habit with a working specimen of it - the mark in line, the four type sizes, the six colorways as
-// links that recolor the page, and the page's one easing curve.
-import Mark from './Mark.astro';
+// then one row per habit with a working specimen of it - the four type sizes, the six colorways as links that recolor
+// the page, and the page's one easing curve.
 import { taste } from '../data/content';
 import { colorways, routes, type ColorwayKey } from '../data/colorways';
 
@@ -25,7 +24,6 @@ const swatches = Object.entries(routes).filter(([path]) => path !== 'white').map
         <h3 class="mid">{s.title}</h3>
         <p class="muted">{s.body}</p>
         <div class="pic" data-spec={s.id}>
-          {s.id === 'line' && <Mark wire split lit="none" />}
           {s.id === 'type' && <p class="sizes" aria-hidden="true"><span>Aa</span><span>Aa</span><span>Aa</span><span>Aa</span></p>}
           {s.id === 'color' && (
             <p class="swatches">
@@ -41,8 +39,8 @@ const swatches = Object.entries(routes).filter(([path]) => path !== 'white').map
   </ul>
 </section>
 <style>
-  h2 { grid-column: 1 / span 5; }
-  .say { grid-column: 3 / -1; margin-top: clamp(56px, 10svh, 120px); max-width: 26em; view-timeline: --say block; }
+  h2 { grid-column: 1 / span 6; }
+  .say { grid-column: 5 / -1; margin-top: clamp(56px, 10svh, 120px); max-width: 26em; view-timeline: --say block; }
   /* lit by default; where the browser can tie an animation to the scroll, each word starts dim and comes up in turn */
   @keyframes lit { from { opacity: 0.25; } }
   @supports (animation-timeline: view()) {
@@ -58,8 +56,6 @@ const swatches = Object.entries(routes).filter(([path]) => path !== 'white').map
   .spec > p { grid-column: 5 / span 2; max-width: 36ch; padding-inline-end: 24px; }
   .pic { grid-column: 7 / span 2; min-height: 96px; display: flex; align-items: center; }
 
-  .pic :global([data-mark]) { width: min(100%, 190px); height: auto; overflow: visible; --wire: 5px; }
-  .pic :global([data-mark-part]) { transition: opacity 300ms var(--ease-out); }
   .sizes { display: flex; align-items: baseline; gap: 14px; line-height: 1; }
   .sizes span:nth-child(1) { font-size: var(--fs-label); }
   .sizes span:nth-child(2) { font-size: var(--fs); }
@@ -73,7 +69,6 @@ const swatches = Object.entries(routes).filter(([path]) => path !== 'white').map
   .curve path:nth-child(2) { stroke: var(--fg); stroke-width: 1.5; vector-effect: non-scaling-stroke; }
   .curve circle { fill: var(--fg); stroke: none; transition: transform 700ms var(--ease-out); }
   @media (hover: hover) and (pointer: fine) {
-    .spec:hover :global([data-mark-part]) { opacity: 1; }
     .spec:hover .curve circle { transform: translate(100px, -100px); }
     .swatches a:hover { transform: translateY(-2px); }
   }
@@ -84,5 +79,5 @@ const swatches = Object.entries(routes).filter(([path]) => path !== 'white').map
     h3, .spec > p, .pic { grid-column: 1 / -1; }
     .sizes span:nth-child(4) { font-size: 64px; }
   }
-  @media (prefers-reduced-motion: reduce) { .pic :global([data-mark-part]), .curve circle, .swatches a { transition: none; } }
+  @media (prefers-reduced-motion: reduce) { .curve circle, .swatches a { transition: none; } }
 </style>
