@@ -24,6 +24,13 @@
 			"bucket_name": "companior-files"
 		}
 	],
+	// the mail that asks the owner to approve a device (worker/device.js). gdotgear.services has to be set up for
+	// Email Sending in the Cloudflare dashboard before this delivers
+	"send_email": [
+		{
+			"name": "EMAIL"
+		}
+	],
 	// the team's live room (chat, who's online, compare status, index of stored files): worker/room.js
 	"durable_objects": {
 		"bindings": [

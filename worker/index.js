@@ -15,6 +15,7 @@
 //                              each member's compare result. The key goes in the first message.
 //   GET  /api/workspaces       Companior: the workspaces (id, name) anyone can pick when connecting. Vanguard ('') isn't listed.
 //   POST /api/workspaces       { name, password, admin }: a new workspace. admin = the WS_ADMIN_KEY secret.
+//   /api/device…               Which devices may open the app, the Mac download and Untitledboard at all: worker/device.js.
 //
 // Every other /api call needs a workspace key in x-board-key: Vanguard's is the BOARD_KEY secret (unset = API off),
 // another workspace's is '<id>:<password>' (worker/room.js workspaceOf). Its folders live under KV w:<id>:…
@@ -23,6 +24,7 @@
 // takes up to ~60s to reach other regions. Move to a Durable Object if the team outgrows that.
 
 import { Room, sameKey, str, WS, pwHash, workspaceOf } from './room.js';
+import { device, gate } from './device.js';
 export { Room };
 
 const json = (body, status = 200) => Response.json(body, { status, headers: { 'cache-control': 'no-store' } });
@@ -39,7 +41,10 @@ export default {
       return ws && !WS.test(ws) ? json({ error: 'not found' }, 404) : room(env, ws).fetch(req);
     }
     if (url.pathname === '/api/workspaces') return workspaces(req, env);
+    if (url.pathname.startsWith('/api/device')) return device(req, env, url);
     if (url.pathname.startsWith('/api/')) return api(req, env, url, ctx);
+    const blocked = await gate(req, env, url); // team devices only: the app, the Mac download, Untitledboard
+    if (blocked) return blocked;
     if (url.hostname.startsWith('companior.')) return companior(req, env, url);
     return env.ASSETS.fetch(req);
   },

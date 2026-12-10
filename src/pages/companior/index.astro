@@ -2,6 +2,9 @@
 import CompaniorMark from '../../components/CompaniorMark.astro';
 // Companior landing. Served at companior.gdotgear.services/ (worker/index.js maps the host onto /companior/), so every
 // link here is relative. The window in the hero is live HTML in the app's own styles, not a screenshot.
+// The app, the Mac download and Untitledboard open only on approved devices (worker/device.js): on any other, the
+// Worker answers those links with its "team only" page. So the download links carry no `download` attribute, which
+// would save that page as a broken zip; the zip's content type downloads it all the same.
 ---
 <!doctype html>
 <html lang="ko">
@@ -42,7 +45,7 @@ import CompaniorMark from '../../components/CompaniorMark.astro';
         <h1>팀 워크스페이스와 내 폴더를<br />항상 비교하는 앱.</h1>
         <p class="lede">Companior는 정해 둔 폴더를 Vanguard 팀 기준과 계속 견주고, 달라진 파일을 바로 알려 줍니다.</p>
         <div class="cta">
-          <a class="pill dark" href="Companior-mac.zip" download>Mac 앱 받기</a>
+          <a class="pill dark" href="Companior-mac.zip">Mac 앱 받기</a>
           <a class="pill soft" href="app/">웹에서 열기</a>
         </div>
         <p class="fact">비교에는 파일 경로, 크기, 수정 시각, SHA-256 지문만 써요. 파일 내용은 팀 기준으로 올릴 때만 팀 서버에 저장돼요.</p>
@@ -110,7 +113,7 @@ import CompaniorMark from '../../components/CompaniorMark.astro';
               <li>팀 키로 연결하고, 메뉴 막대 아이콘에서 ‘로그인할 때 자동으로 열기’를 켭니다.</li>
             </ol>
             <p>창을 닫아도 계속 비교하고, 팀 파일을 내 폴더에 바로 받아요. macOS 14 이상.</p>
-            <a class="pill dark sm" href="Companior-mac.zip" download>Mac 앱 받기</a>
+            <a class="pill dark sm" href="Companior-mac.zip">Mac 앱 받기</a>
           </article>
           <article class="card">
             <h3>브라우저 앱으로 설치</h3>
