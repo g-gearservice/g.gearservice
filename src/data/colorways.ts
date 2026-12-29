@@ -25,7 +25,7 @@ export type ColorwayKey = keyof typeof colorways;
 
 // route (no leading/trailing slash; '' = "/") -> colorway
 export const routes: Record<string, ColorwayKey> = {
-  '': 'paper-black', // home = /white
+  '': 'paper-black', // the default; home itself is now src/pages/index.astro, without a colorway
   'red/white': 'red-mist',
   'red/black': 'red-black',
   'white': 'paper-black',
