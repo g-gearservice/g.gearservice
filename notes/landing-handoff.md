@@ -1,5 +1,9 @@
 # Handoff Spec: g.gearservice 랜딩 (2026-12 재설계)
 
+> **2026-12-29:** 첫 페이지(`/`)는 이제 이 문서의 랜딩이 아니라 `src/pages/index.astro`(두 빛)이다. 작품 소개(Made, Next)는 없다.
+> 스타일 `src/styles/light.css`, 움직임 `src/scripts/light.js`, 셰이더 `src/scripts/light.frag`.
+> 아래 내용은 컬러웨이 주소(`/white/` `/black/` `/green/` `/yellow/` `/red/white/` `/red/black/`)에 남아 있는 이전 랜딩의 설명이다.
+
 ## Overview
 
 팀을 자세히 소개하던 페이지를 **방향성 · 추구미 · 했던 것들 · 하고 싶은 것들**을 말하는 한 페이지로 다시 짰다.

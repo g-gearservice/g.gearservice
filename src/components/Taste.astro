@@ -9,8 +9,8 @@ const words = taste.say.split(' ');
 const here = Astro.url.pathname.replace(/^\/|\/$/g, '');
 const current: ColorwayKey = routes[here] ?? routes[''];
 const names: Record<ColorwayKey, string> = { 'paper-black': 'White', 'ink-mist': 'Black', 'ink-green': 'Green', 'ink-amber': 'Yellow', 'red-mist': 'Red and white', 'red-black': 'Red and black' };
-// one swatch per colorway; '' and 'white' are the same one, so the home route stands for it
-const swatches = Object.entries(routes).filter(([path]) => path !== 'white').map(([path, key]) => ({ key, href: `/${path}${path ? '/' : ''}#taste`, ...colorways[key] }));
+// one swatch per colorway; '' and 'white' are the same one, and it links to /white/ since home is its own page
+const swatches = Object.entries(routes).filter(([path]) => path !== 'white').map(([path, key]) => ({ key, href: `/${path || 'white'}/#taste`, ...colorways[key] }));
 ---
 <section id="taste" class="lined invert">
   <div class="g head">

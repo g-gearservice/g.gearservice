@@ -1,0 +1,78 @@
+/* The home page (src/pages/index.astro): two lights in a dark room. Nothing else on the site loads this file. */
+*,*::before,*::after{box-sizing:border-box}
+html{-webkit-text-size-adjust:100%;scroll-behavior:smooth;scroll-padding-top:var(--bar,56px)}
+body{margin:0;font-family:Switzer,'Pretendard Variable',Pretendard,system-ui,sans-serif;font-size:16px;line-height:1.5;-webkit-font-smoothing:antialiased;background:var(--bg);color:var(--fg)}
+h1,h2,h3,p,ul,ol,dl,dd,figure{margin:0;padding:0}ul,ol{list-style:none}
+h1,h2,h3{font-weight:inherit;text-wrap:balance}p{text-wrap:pretty}
+a{color:inherit;text-decoration:none}button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:pointer}
+img,video,svg,iframe{display:block;max-width:100%}
+:focus-visible{outline:2px solid currentColor;outline-offset:3px}
+.skip{position:absolute;left:8px;top:-80px;z-index:99;background:#fff;color:#000;padding:12px 16px}.skip:focus{top:8px}
+.u{background:linear-gradient(currentColor,currentColor) 0 100%/0 1px no-repeat;transition:background-size .35s cubic-bezier(.23,1,.32,1)}
+a:hover .u,button:hover .u,a:focus-visible .u,[aria-current] .u{background-size:100% 1px}
+@media (prefers-reduced-motion:reduce){html{scroll-behavior:auto}*,*::before,*::after{transition-duration:.01ms!important;animation-duration:.01ms!important}}
+
+:root{--bg:#0B0909;--fg:#F5EEE4;--dim:#B5ABA0;--x:clamp(20px,3.2vw,56px);--bar:0px;--huge:clamp(50px,8.6vw,148px);--big:clamp(40px,6vw,104px)}
+html{background:var(--bg)}
+body{background:var(--bg);font-weight:350;font-size:18px;line-height:1.5}
+h1,h2,h3{font-weight:250;letter-spacing:-.045em;line-height:1}
+h1{font-size:var(--huge);line-height:.96}
+.big{font-size:var(--big)}
+/* the room. The gradients are the fallback: dim enough for text to pass over them anywhere */
+.light{position:fixed;inset:0;z-index:0;pointer-events:none;background:
+ radial-gradient(circle 60vmin at 74% 16%,#3a000000 40%,#5a0000 98%,#0000 101%),
+ radial-gradient(circle 60vmin at 74% 84%,#4a300500 40%,#5c3d08 98%,#0000 101%)}
+.light canvas{display:none;width:100%;height:100%}
+.gl .light{background:none}.gl .light canvas{display:block}
+header{position:absolute;z-index:3;inset:0 0 auto;padding:14px var(--x);display:flex;align-items:center;gap:24px;font-size:16px}
+header svg{width:158px;margin-top:5px}header>a{padding:12px 0}
+nav{margin-left:auto;display:flex;gap:28px}nav a{padding:10px 0;min-height:44px}
+main{position:relative;z-index:1}
+.s{min-height:var(--h,150svh)}
+.in{position:relative;min-height:100svh;padding:96px var(--x) 88px;display:grid}
+@media (min-height:680px){.in{position:sticky;top:0}
+ /* a menu jump lands a little way into the section, where the light has come into focus (the text is held still anyway) */
+ #team{scroll-margin-top:-10svh}#process{scroll-margin-top:-16svh}#taste,#contact{scroll-margin-top:-23svh}}
+.who b{display:block;font-weight:350;font-size:clamp(24px,2vw,32px);letter-spacing:-.025em;line-height:1.2}
+.who span{color:var(--dim)}.who p{margin-top:18px;max-width:40ch}
+.hero .in{align-content:end}
+.hero p{margin-top:34px;font-size:clamp(19px,1.6vw,25px);line-height:1.4;max-width:25ch}
+.intro .in{align-content:center}.intro h2{font-size:var(--huge);line-height:.98;max-width:11ch}
+.intro p{margin-top:40px;font-size:clamp(19px,1.6vw,25px);line-height:1.4}
+.two .in{grid-template-columns:7fr 4fr;gap:40px 5vw}
+.alpha .in{align-items:end}
+.delta .in{grid-template-columns:4fr 7fr;align-items:start;padding-top:12svh}.delta h3{grid-area:1/2}.delta .who{grid-area:1/1}
+.lead .in{grid-template-columns:1fr;align-content:center;padding-left:56vw}.lead .who{margin-top:44px}
+.proc .in{align-content:center;padding-right:44vw}
+.proc h2+p{margin:22px 0 40px;max-width:46ch;color:var(--dim)}
+.proc li{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,6fr);gap:4px 28px;padding:11px 0;color:var(--dim);transition:color .3s}
+.proc h3{font-size:clamp(22px,1.95vw,32px);letter-spacing:-.03em;line-height:1.2;font-weight:300}
+.proc li p{font-size:16px;line-height:1.45;padding-top:4px}
+.proc li.on{color:var(--fg)}
+.taste .in{align-content:center}
+.taste h2{font-size:var(--huge);line-height:.98;max-width:12ch}
+.taste p{margin:44px 0 0 50%;max-width:38ch;font-size:clamp(18px,1.5vw,23px)}
+.contact .in{align-content:end;padding-bottom:30px}
+.contact h2{font-size:var(--huge)}
+.row{display:grid;grid-template-columns:7fr 4fr;gap:20px 5vw;align-items:end;margin-top:30px}
+.mail{font-size:clamp(20px,3vw,50px);font-weight:250;letter-spacing:-.035em;line-height:1.2;padding:8px 0;justify-self:start}
+.mail .u{background-size:100% 1px;padding-bottom:3px}.mail:hover .u{background-size:0 1px}
+footer{display:flex;gap:32px;align-items:center;margin-top:44px;padding-right:180px;color:var(--dim)}footer a{color:var(--fg);padding:10px 0;min-height:44px}
+#drift{position:fixed;z-index:4;right:var(--x);bottom:26px;height:46px;padding:0 16px 0 14px;display:none;align-items:center;gap:10px;background:var(--bg);border:1px solid #6d655e;font-size:15px}
+.gl #drift{display:flex}#drift:hover{border-color:var(--fg)}#drift svg{width:11px;height:11px;fill:currentColor}
+@media (max-width:819px),(max-aspect-ratio:1/1){
+ :root{--huge:clamp(50px,12.6vw,132px);--big:clamp(40px,9.4vw,96px)}
+ header{gap:12px;font-size:15px;padding:8px var(--x);flex-wrap:wrap}header svg{width:136px}nav{gap:20px}
+ .in,.two .in,.delta .in,.lead .in,.proc .in{grid-template-columns:minmax(0,1fr);padding:84px var(--x) 96px;gap:26px}
+ .hero .in,.alpha .in,.lead .in,.proc .in{align-content:end}
+ .hero p,.taste p{margin-top:0}.intro p{margin-top:28px}.lead .who{margin:0}
+ .delta .in{align-content:start;padding-top:9svh}.delta h3,.delta .who{grid-area:auto}
+ .who p{margin-top:12px}
+ .proc .in{gap:0}.proc h2+p{margin:12px 0 14px;font-size:16px;line-height:1.4}
+ .proc li{padding:6px 0;grid-template-columns:minmax(0,1fr);gap:0}.proc h3{font-size:19px}.proc li p{font-size:15px;line-height:1.35;padding:0}
+ .taste p{margin-left:16%}
+ .row{grid-template-columns:minmax(0,1fr);gap:14px;margin-top:0}.contact .in{padding-bottom:88px;gap:18px}footer{margin:0;gap:22px;padding:0;flex-wrap:wrap}
+ #drift{bottom:20px}
+}
+@media (max-width:480px){header>a{width:100%;padding:8px 0 0}nav{margin:0;width:100%;justify-content:space-between}body{font-size:17px}}
+@media(max-width:700px){button#drift{font-size:0;gap:0;width:48px;height:48px;min-width:0;padding:0;justify-content:center}button#drift svg{width:14px;height:14px;margin:0}}
